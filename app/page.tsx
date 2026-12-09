@@ -5,7 +5,14 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { DictionaryEntry } from "./utils/dictionary";
 import { parseDictionaryLine, splitIpaVariants } from "./utils/dictionary";
 import { calculateSimilarity } from "./utils/phonetic";
+import { describeAsrError, getRecognizer, checkModelFiles } from "./utils/asr/recognizer";
+import { startMicRecording, type MicRecording } from "./utils/asr/recorder";
+import { isTranscribeSupported, transcriptionToQuery } from "./utils/asr/query";
 import { getWiktionaryUrl } from "./utils/wiktionary";
+
+// Longest clip the on-device speech model was trained on (see its
+// training config: max-audio-seconds 12).
+const MAX_RECORD_SECONDS = 12;
 
 // Language options
 const LANGUAGES = [
@@ -99,6 +106,12 @@ function PhoneticWordFinderContent() {
   const [hasPerformedInitialSearch, setHasPerformedInitialSearch] =
     useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  // Separate from `status`: the dictionary loader clears its own status on a
+  // timer, and that must not blank the ASR progress line.
+  const [asrStatus, setAsrStatus] = useState("");
+  const recordingRef = useRef<MicRecording | null>(null);
   const hasSyncedFromUrlRef = useRef(false);
   const prevLanguageRef = useRef<string | null>(null);
   const initialQueryRef = useRef<string | null>(null);
@@ -345,6 +358,73 @@ function PhoneticWordFinderContent() {
     performSearch(inputValue);
   };
 
+  // Record a spoken snippet and transcribe it on-device (English IPA model,
+  // runs in the browser via onnxruntime-web) instead of typing a query.
+  const handleRecordToggle = useCallback(async () => {
+    if (isRecording) {
+      // Stop → transcribe → search with the resulting IPA.
+      const recording = recordingRef.current;
+      recordingRef.current = null;
+      setIsRecording(false);
+      if (!recording) return;
+      try {
+        setIsTranscribing(true);
+        setError("");
+        const samples = await recording.stop();
+        setAsrStatus("Loading speech model...");
+        const recognizer = await getRecognizer();
+        setAsrStatus("Transcribing...");
+        const result = await recognizer.transcribe(samples, {
+          maxTokensPerSecond: 20,
+          onToken: (partial) => setAsrStatus(`Transcribing... ${partial}`),
+        });
+        const query = transcriptionToQuery(result.ipa);
+        if (!query) {
+          setAsrStatus("");
+          setError(
+            "No speech detected in the recording. Try again, a little louder.",
+          );
+          return;
+        }
+        setInputValue(query);
+        setSearchQuery(query); // Update searchQuery (which will update URL)
+        performSearch(query);
+        setAsrStatus(`Heard: ${query}`);
+        setTimeout(() => setAsrStatus(""), 3000);
+      } catch (err) {
+        console.error(err);
+        setAsrStatus("");
+        setError(describeAsrError(err));
+      } finally {
+        setIsTranscribing(false);
+      }
+      return;
+    }
+
+    try {
+      setError("");
+      // Fail fast when the model graphs are missing, before recording.
+      await checkModelFiles();
+      recordingRef.current = await startMicRecording(MAX_RECORD_SECONDS);
+      setIsRecording(true);
+      setAsrStatus("Recording... click again to stop");
+    } catch (err) {
+      console.error(err);
+      setError(describeAsrError(err));
+    }
+  }, [isRecording, performSearch]);
+
+  // Abandon any in-flight recording when the language (and with it the mic
+  // button) changes.
+  useEffect(() => {
+    return () => {
+      recordingRef.current?.cancel();
+      recordingRef.current = null;
+      setIsRecording(false);
+      setAsrStatus("");
+    };
+  }, [language]);
+
   return (
     <div className="min-h-screen flex flex-col">
       <div className="w-full max-w-6xl mx-auto px-8 py-12 md:py-24 flex-1">
@@ -386,6 +466,52 @@ function PhoneticWordFinderContent() {
               disabled={loading}
               className="flex-1 bg-transparent border border-gray-400 rounded text-white px-4 py-2 focus:outline-none focus:border-white focus:ring-1 focus:ring-white disabled:opacity-50 placeholder-gray-400 transition-colors"
             />
+            {isTranscribeSupported(language) && (
+              <button
+                onClick={handleRecordToggle}
+                disabled={loading || isTranscribing}
+                aria-label={
+                  isRecording
+                    ? "Stop recording and transcribe"
+                    : "Record spoken English and search by its pronunciation"
+                }
+                title={
+                  isRecording
+                    ? "Stop recording and transcribe on-device"
+                    : "Record spoken English and search by its pronunciation (on-device)"
+                }
+                className="px-4 md:px-3 py-2 bg-transparent border border-gray-400 rounded text-gray-400 hover:text-white hover:border-white focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                {isRecording ? (
+                  <>
+                    <span
+                      className="w-2.5 h-2.5 bg-red-500 rounded-sm animate-pulse"
+                      aria-hidden="true"
+                    ></span>
+                    <span className="sr-only md:not-sr-only">Stop</span>
+                  </>
+                ) : (
+                  <>
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="w-5 h-5"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                      <line x1="12" x2="12" y1="19" y2="22" />
+                    </svg>
+                    <span className="sr-only md:not-sr-only">Record</span>
+                  </>
+                )}
+              </button>
+            )}
             <button
               onClick={handleSearch}
               disabled={loading}
@@ -410,6 +536,9 @@ function PhoneticWordFinderContent() {
           </div>
 
           {status && <p className="text-gray-400 text-sm mb-2">{status}</p>}
+          {asrStatus && (
+            <p className="text-gray-400 text-sm mb-2">{asrStatus}</p>
+          )}
 
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-gray-400 text-sm">Try:</span>

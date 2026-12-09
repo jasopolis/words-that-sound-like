@@ -2,6 +2,37 @@
 
 A simple lookup tool for words that sound (phonetically) like a given word.
 
+## Record instead of typing
+
+For English you can also press **Record** and say a word: a small speech
+model runs entirely in your browser (onnxruntime-web, WASM) and transcribes
+the audio straight to IPA, which then feeds the usual similarity search.
+No audio ever leaves the page.
+
+The model is a fine-tune of the MIT-licensed
+[Moonshine Streaming Tiny](https://huggingface.co/moonshine-ai/moonshine-streaming-tiny)
+that emits IPA directly, exported to two ONNX graphs (encoder + merged
+decoder) plus a character-level tokenizer. The weights are not committed;
+fetch them into `public/models/`:
+
+```bash
+node scripts/fetch-asr-model.mjs --base <url-or-local-path>
+```
+
+`--base` points at the ONNX export directory of the fine-tune (local path or
+`https://` URL; add `--fp32` for the full-precision graphs). Alternatively,
+set `NEXT_PUBLIC_ASR_MODEL_BASE` to a hosted copy and redeploy. Without the
+files the Record button explains exactly what is missing — the rest of the
+app works unchanged.
+
+Notes:
+
+- The model is English-only and outputs en-us flavored IPA, so the Record
+  button is offered for the English (UK/US) dictionaries. The similarity
+  scoring tolerates accent differences (related sounds get small
+  penalties), so UK results are still useful.
+- Recordings are capped at 12 s; a single word works best.
+
 ## Similarity scores
 
 Scoring is relatively simple, based on IPA string distance but taking into account similar syllables:
