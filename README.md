@@ -7,8 +7,8 @@ A simple lookup tool for words that sound (phonetically) like a given word.
 For English you can also say a word instead of typing it. The mic button
 starts as **Enable local dictation**: the first click downloads the speech
 model (with a progress bar) — nothing is fetched until you ask for it. Once
-ready, the mic turns solid: each click then records a snippet that a small
-speech model transcribes **entirely in your browser** (onnxruntime-web,
+ready, the mic button turns solid: each click then records a snippet that a
+small speech model transcribes **entirely in your browser** (onnxruntime-web,
 WASM) straight to IPA, which feeds the usual similarity search. No audio
 ever leaves the page.
 

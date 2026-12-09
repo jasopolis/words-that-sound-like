@@ -544,12 +544,12 @@ function PhoneticWordFinderContent() {
                 disabled={loading || isTranscribing || asrModelState === "loading"}
                 aria-label={micLabel}
                 title={micLabel}
-                className={`px-3 py-2 bg-transparent border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
+                className={`px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
                   isRecording
-                    ? "border-red-400/60 text-red-400 hover:text-white hover:border-white"
+                    ? "bg-transparent border-red-400/60 text-red-400 hover:text-white hover:border-white"
                     : asrModelState === "ready"
-                      ? "border-gray-400 bg-gray-400/15 text-white hover:border-white"
-                      : "border-gray-400 text-gray-400 hover:text-white hover:border-white"
+                      ? "bg-white border-white text-primary hover:bg-gray-200"
+                      : "bg-transparent border-gray-400 text-gray-400 hover:text-white hover:border-white"
                 }`}
               >
                 {isRecording ? (
