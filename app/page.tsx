@@ -498,7 +498,7 @@ function PhoneticWordFinderContent() {
       console.error(err);
       setError(describeAsrError(err));
     }
-  }, [isRecording, asrModelState, finishRecording]);
+  }, [isRecording, asrModelState, finishRecording, reportModelProgress]);
 
   // Abandon any in-flight recording when the language (and with it the mic
   // button) changes.
@@ -612,7 +612,8 @@ function PhoneticWordFinderContent() {
                     <line x1="12" x2="12" y1="19" y2="22" />
                   </svg>
                 ) : (
-                  // Outline mic: on-device dictation not enabled yet.
+                  // Outline mic with a small down arrow in the corner: this
+                  // button downloads the on-device model before recording.
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24"
@@ -627,6 +628,10 @@ function PhoneticWordFinderContent() {
                     <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
                     <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                     <line x1="12" x2="12" y1="19" y2="22" />
+                    <g data-testid="download-arrow">
+                      <path d="M18.5 16.5v5" />
+                      <path d="M16.5 19.5l2 2 2-2" />
+                    </g>
                   </svg>
                 )}
                 {asrModelState !== "ready" && (

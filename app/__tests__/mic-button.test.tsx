@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import PhoneticWordFinder from "../page";
 
 jest.mock("next/navigation", () => ({
@@ -45,6 +45,11 @@ describe("mic button accessibility", () => {
     expect(tooltip?.className).toContain("group-focus-visible:opacity-100");
     // Non-interactive, so it never steals clicks or focus.
     expect(tooltip?.className).toContain("pointer-events-none");
+    // The outline mic carries a small down arrow: the click downloads the
+    // model before recording becomes available.
+    expect(
+      within(mic).getByTestId("download-arrow"),
+    ).toBeInTheDocument();
 
     // Let the offline dictionary load settle to flush pending state.
     await waitFor(() =>
