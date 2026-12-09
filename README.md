@@ -4,10 +4,13 @@ A simple lookup tool for words that sound (phonetically) like a given word.
 
 ## Record instead of typing
 
-For English you can also press **Record** and say a word: a small speech
-model runs entirely in your browser (onnxruntime-web, WASM) and transcribes
-the audio straight to IPA, which then feeds the usual similarity search.
-No audio ever leaves the page.
+For English you can also say a word instead of typing it. The mic button
+starts as **Enable local dictation**: the first click downloads the speech
+model (with a progress bar) — nothing is fetched until you ask for it. Once
+ready, the mic turns solid: each click then records a snippet that a small
+speech model transcribes **entirely in your browser** (onnxruntime-web,
+WASM) straight to IPA, which feeds the usual similarity search. No audio
+ever leaves the page.
 
 The model is a fine-tune of the MIT-licensed
 [Moonshine Streaming Tiny](https://huggingface.co/moonshine-ai/moonshine-streaming-tiny)
@@ -22,8 +25,8 @@ node scripts/fetch-asr-model.mjs --base <url-or-local-path>
 `--base` points at the ONNX export directory of the fine-tune (local path or
 `https://` URL; add `--fp32` for the full-precision graphs). Alternatively,
 set `NEXT_PUBLIC_ASR_MODEL_BASE` to a hosted copy and redeploy. Without the
-files the Record button explains exactly what is missing — the rest of the
-app works unchanged.
+files the button explains exactly what is missing — the rest of the app
+works unchanged.
 
 Notes:
 

@@ -1,8 +1,8 @@
 import {
-  checkModelFiles,
   describeAsrError,
   getModelBaseUrl,
   modelPaths,
+  type ModelLoadProgress,
 } from "../recognizer";
 import { isTranscribeSupported, transcriptionToQuery } from "../query";
 import { startMicRecording, MicUnavailableError } from "../recorder";
@@ -39,30 +39,182 @@ describe("recognizer model paths", () => {
   });
 });
 
-describe("checkModelFiles", () => {
+// The recognizer loads onnxruntime-web dynamically; mock the module so the
+// loading pipeline can be exercised without the real wasm runtime. The
+// factory must be self-contained (jest.mock is hoisted).
+jest.mock("onnxruntime-web", () => {
+  const names = ["input_ids", "encoder_hidden_states", "use_cache_branch"];
+  for (let i = 0; i < 6; i++) {
+    for (const part of [
+      "decoder.key",
+      "decoder.value",
+      "encoder.key",
+      "encoder.value",
+    ]) {
+      names.push(`past_key_values.${i}.${part}`);
+    }
+  }
+  return {
+    Tensor: class {
+      constructor(
+        public type: string,
+        public data: unknown,
+        public dims: number[],
+      ) {}
+    },
+    InferenceSession: {
+      create: async () => ({
+        inputNames: names,
+        run: async () => ({
+          logits: {
+            type: "float32",
+            data: new Float32Array(4),
+            dims: [1, 1, 4],
+          },
+        }),
+      }),
+    },
+    env: { wasm: {} },
+  };
+});
+
+describe("getRecognizer model loading", () => {
   const ORIGINAL_FETCH = global.fetch;
+  let asr: typeof import("../recognizer");
+
+  beforeEach(async () => {
+    // Fresh module state per test (the recognizer is a cached singleton).
+    jest.resetModules();
+    asr = await import("../recognizer");
+  });
 
   afterEach(() => {
     global.fetch = ORIGINAL_FETCH;
   });
 
-  it("resolves when the encoder graph is reachable", async () => {
-    const fetchMock = jest.fn(async () => ({ ok: true }));
-    global.fetch = fetchMock as unknown as typeof fetch;
-    await expect(checkModelFiles()).resolves.toBeUndefined();
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/models/encoder_model_quantized.onnx",
-      { method: "HEAD" },
+  const streamBody = (chunkSizes: number[]) => {
+    let sent = 0;
+    return {
+      getReader: () => ({
+        read: async () =>
+          sent < chunkSizes.length
+            ? { done: false, value: new Uint8Array(chunkSizes[sent++]) }
+            : { done: true },
+      }),
+    };
+  };
+
+  it("downloads the graphs with cumulative progress, then caches", async () => {
+    const progress: ModelLoadProgress[] = [];
+    const fetchMock = jest.fn(
+      async (url: string, init?: { method?: string }) => {
+        const method = init?.method ?? "GET";
+        if (method === "HEAD") {
+          const size = url.includes("tokenizer")
+            ? "50"
+            : url.includes("encoder")
+              ? "100"
+              : "200";
+          return { ok: true, headers: { get: () => size } };
+        }
+        if (url.includes("tokenizer")) {
+          return {
+            ok: true,
+            json: async () => ({
+              model: {
+                vocab: { "<pad>": 0, "<s>": 1, "</s>": 2, "<unk>": 3, a: 4 },
+              },
+            }),
+          };
+        }
+        const total = url.includes("encoder") ? "100" : "200";
+        // GET content-length matches the HEAD-reported size per file.
+        return {
+          ok: true,
+          headers: { get: () => total },
+          body: url.includes("encoder")
+            ? streamBody([30, 30, 40])
+            : streamBody([60, 60, 40, 40]),
+        };
+      },
     );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const recognizer = await asr.getRecognizer((p) => progress.push({ ...p }));
+
+    expect(typeof recognizer.transcribe).toBe("function");
+    const phases = progress.map((p) => p.phase);
+    expect(phases[0]).toBe("tokenizer");
+    expect(phases).toContain("encoder");
+    expect(phases).toContain("decoder");
+    // Finishes at 100% with all bytes accounted for.
+    expect(progress[progress.length - 1]).toEqual({
+      phase: "initializing",
+      loadedBytes: 350, // tokenizer 50 + encoder 100 + decoder 200
+      totalBytes: 350,
+    });
+    // Byte counts are cumulative and monotonic across files.
+    for (let i = 1; i < progress.length; i++) {
+      expect(progress[i].loadedBytes).toBeGreaterThanOrEqual(
+        progress[i - 1].loadedBytes,
+      );
+    }
+    // One progress event per streamed chunk of each graph.
+    expect(
+      progress.filter((p) => p.phase === "encoder").map((p) => p.loadedBytes),
+    ).toEqual([80, 110, 150]);
+    expect(
+      progress.filter((p) => p.phase === "decoder").map((p) => p.loadedBytes),
+    ).toEqual([210, 270, 310, 350]);
+
+    // Cached: a second call returns the same instance without refetching.
+    const fetchCount = fetchMock.mock.calls.length;
+    const again = await asr.getRecognizer();
+    expect(again).toBe(recognizer);
+    expect(fetchMock.mock.calls.length).toBe(fetchCount);
+  });
+
+  it("reports unknown totals as zero instead of a broken percent", async () => {
+    const progress: ModelLoadProgress[] = [];
+    const fetchMock = jest.fn(
+      async (url: string, init?: { method?: string }) => {
+        const method = init?.method ?? "GET";
+        const headers = { get: () => "" };
+        if (method === "HEAD") return { ok: true, headers };
+        if (url.includes("tokenizer")) {
+          return {
+            ok: true,
+            headers,
+            json: async () => ({ model: { vocab: { a: 4 } } }),
+          };
+        }
+        return { ok: true, headers, body: streamBody([10, 10]) };
+      },
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await asr.getRecognizer((p) => progress.push({ ...p }));
+    expect(progress.every((p) => p.totalBytes === 0)).toBe(true);
+    // Chunk-level byte counts still accumulate across files.
+    const decoderEvents = progress.filter((p) => p.phase === "decoder");
+    expect(decoderEvents.map((p) => p.loadedBytes)).toEqual([30, 40]);
   });
 
   it("rejects with the setup hint when the graphs are missing", async () => {
     global.fetch = jest.fn(
-      async () => ({ ok: false, status: 404 }),
+      async () => ({ ok: false, status: 404, headers: { get: () => "0" } }),
     ) as unknown as typeof fetch;
-    await expect(checkModelFiles()).rejects.toThrow(
+
+    await expect(asr.getRecognizer()).rejects.toThrow(
       /Speech model not found[\s\S]*fetch-asr-model\.mjs/,
     );
+    // The failure resets the cache so the user can retry after fixing it.
+    const probe = jest.fn(
+      async () => ({ ok: false, status: 404, headers: { get: () => "0" } }),
+    );
+    global.fetch = probe as unknown as typeof fetch;
+    await expect(asr.getRecognizer()).rejects.toThrow(/Speech model not found/);
+    expect(probe.mock.calls.length).toBeGreaterThan(0);
   });
 });
 
@@ -83,6 +235,11 @@ describe("describeAsrError", () => {
     const message =
       "Speech model not found at /models/encoder_model_quantized.onnx. Run `node scripts/fetch-asr-model.mjs`.";
     expect(describeAsrError(new Error(message))).toBe(message);
+  });
+
+  it("passes through recorder support errors verbatim", () => {
+    const message = "Audio recording is not supported in this browser.";
+    expect(describeAsrError(new MicUnavailableError(message))).toBe(message);
   });
 
   it("groups loading failures separately from generic ones", () => {

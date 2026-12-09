@@ -5,7 +5,11 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { DictionaryEntry } from "./utils/dictionary";
 import { parseDictionaryLine, splitIpaVariants } from "./utils/dictionary";
 import { calculateSimilarity } from "./utils/phonetic";
-import { describeAsrError, getRecognizer, checkModelFiles } from "./utils/asr/recognizer";
+import {
+  describeAsrError,
+  getRecognizer,
+  type ModelLoadProgress,
+} from "./utils/asr/recognizer";
 import { startMicRecording, type MicRecording } from "./utils/asr/recorder";
 import { isTranscribeSupported, transcriptionToQuery } from "./utils/asr/query";
 import { getWiktionaryUrl } from "./utils/wiktionary";
@@ -108,6 +112,18 @@ function PhoneticWordFinderContent() {
   const [hasSearched, setHasSearched] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  // Lifecycle of the on-device model: "unavailable" (first load) shows an
+  // "Enable local dictation" button; clicking it lazy-loads the ~86 MB
+  // model with progress; "ready" switches to the actual record button.
+  const [asrModelState, setAsrModelState] = useState<
+    "unavailable" | "loading" | "ready"
+  >("unavailable");
+  const [asrProgress, setAsrProgress] = useState<{
+    percent: number | null;
+    loadedBytes: number;
+    totalBytes: number;
+  } | null>(null);
+  const progressKeyRef = useRef<number | null>(null);
   // Separate from `status`: the dictionary loader clears its own status on a
   // timer, and that must not blank the ASR progress line.
   const [asrStatus, setAsrStatus] = useState("");
@@ -358,11 +374,39 @@ function PhoneticWordFinderContent() {
     performSearch(inputValue);
   };
 
-  // Record a spoken snippet and transcribe it on-device (English IPA model,
-  // runs in the browser via onnxruntime-web) instead of typing a query.
-  const handleRecordToggle = useCallback(async () => {
+  // Byte-accurate progress for the (relatively large) model download,
+  // throttled to one update per percent point so chunks don't spam renders.
+  const reportModelProgress = useCallback((p: ModelLoadProgress) => {
+    const percent =
+      p.totalBytes > 0
+        ? Math.min(100, Math.floor((p.loadedBytes / p.totalBytes) * 100))
+        : null;
+    const key = percent ?? Math.floor(p.loadedBytes / 5e6);
+    if (progressKeyRef.current === key) return;
+    progressKeyRef.current = key;
+    setAsrProgress({
+      percent,
+      loadedBytes: p.loadedBytes,
+      totalBytes: p.totalBytes,
+    });
+    const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+    const sizeText =
+      p.totalBytes > 0
+        ? ` (${mb(p.loadedBytes)} / ${mb(p.totalBytes)})`
+        : ` (${mb(p.loadedBytes)})`;
+    setAsrStatus(
+      p.phase === "initializing"
+        ? "Initializing speech model..."
+        : `Downloading speech model...${percent !== null ? ` ${percent}%` : ""}${sizeText}`,
+    );
+  }, []);
+
+  // The mic button is a small state machine: first click enables on-device
+  // dictation (lazy model load with progress), later clicks record snippets
+  // that are transcribed locally instead of typing a query.
+  const handleMicClick = useCallback(async () => {
+    // Recording → stop, transcribe on-device and search with the IPA.
     if (isRecording) {
-      // Stop → transcribe → search with the resulting IPA.
       const recording = recordingRef.current;
       recordingRef.current = null;
       setIsRecording(false);
@@ -371,8 +415,7 @@ function PhoneticWordFinderContent() {
         setIsTranscribing(true);
         setError("");
         const samples = await recording.stop();
-        setAsrStatus("Loading speech model...");
-        const recognizer = await getRecognizer();
+        const recognizer = await getRecognizer(reportModelProgress);
         setAsrStatus("Transcribing...");
         const result = await recognizer.transcribe(samples, {
           maxTokensPerSecond: 20,
@@ -401,10 +444,31 @@ function PhoneticWordFinderContent() {
       return;
     }
 
+    // First use → lazy-load the model before any recording can happen.
+    if (asrModelState !== "ready") {
+      try {
+        setError("");
+        setAsrModelState("loading");
+        progressKeyRef.current = null;
+        setAsrStatus("Downloading speech model...");
+        await getRecognizer(reportModelProgress);
+        setAsrModelState("ready");
+        setAsrProgress(null);
+        setAsrStatus("Dictation ready — click the mic to record");
+        setTimeout(() => setAsrStatus(""), 4000);
+      } catch (err) {
+        console.error(err);
+        setAsrModelState("unavailable");
+        setAsrProgress(null);
+        setAsrStatus("");
+        setError(describeAsrError(err));
+      }
+      return;
+    }
+
+    // Model ready → record.
     try {
       setError("");
-      // Fail fast when the model graphs are missing, before recording.
-      await checkModelFiles();
       recordingRef.current = await startMicRecording(MAX_RECORD_SECONDS);
       setIsRecording(true);
       setAsrStatus("Recording... click again to stop");
@@ -412,7 +476,7 @@ function PhoneticWordFinderContent() {
       console.error(err);
       setError(describeAsrError(err));
     }
-  }, [isRecording, performSearch]);
+  }, [isRecording, asrModelState, performSearch, reportModelProgress]);
 
   // Abandon any in-flight recording when the language (and with it the mic
   // button) changes.
@@ -424,6 +488,14 @@ function PhoneticWordFinderContent() {
       setAsrStatus("");
     };
   }, [language]);
+
+  const micLabel = isRecording
+    ? "Stop recording and transcribe"
+    : asrModelState === "loading"
+      ? "Loading speech model..."
+      : asrModelState === "ready"
+        ? "Record spoken English and search by its pronunciation"
+        : "Enable local dictation";
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -468,47 +540,70 @@ function PhoneticWordFinderContent() {
             />
             {isTranscribeSupported(language) && (
               <button
-                onClick={handleRecordToggle}
-                disabled={loading || isTranscribing}
-                aria-label={
+                onClick={handleMicClick}
+                disabled={loading || isTranscribing || asrModelState === "loading"}
+                aria-label={micLabel}
+                title={micLabel}
+                className={`px-3 py-2 bg-transparent border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
                   isRecording
-                    ? "Stop recording and transcribe"
-                    : "Record spoken English and search by its pronunciation"
-                }
-                title={
-                  isRecording
-                    ? "Stop recording and transcribe on-device"
-                    : "Record spoken English and search by its pronunciation (on-device)"
-                }
-                className="px-4 md:px-3 py-2 bg-transparent border border-gray-400 rounded text-gray-400 hover:text-white hover:border-white focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    ? "border-red-400/60 text-red-400 hover:text-white hover:border-white"
+                    : asrModelState === "ready"
+                      ? "border-gray-400 bg-gray-400/15 text-white hover:border-white"
+                      : "border-gray-400 text-gray-400 hover:text-white hover:border-white"
+                }`}
               >
                 {isRecording ? (
-                  <>
-                    <span
-                      className="w-2.5 h-2.5 bg-red-500 rounded-sm animate-pulse"
-                      aria-hidden="true"
-                    ></span>
-                    <span className="sr-only md:not-sr-only">Stop</span>
-                  </>
+                  <span
+                    className="w-2.5 h-2.5 bg-red-500 rounded-sm animate-pulse"
+                    aria-hidden="true"
+                  ></span>
+                ) : asrModelState === "loading" ? (
+                  <span
+                    className="inline-block w-4 h-4 border-2 border-gray-400 border-t-white rounded-full animate-spin"
+                    aria-hidden="true"
+                  ></span>
+                ) : asrModelState === "ready" ? (
+                  // Solid mic: dictation is enabled and recording is armed.
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="w-5 h-5"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="9"
+                      y="2"
+                      width="6"
+                      height="13"
+                      rx="3"
+                      fill="currentColor"
+                      stroke="none"
+                    />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" x2="12" y1="19" y2="22" />
+                  </svg>
                 ) : (
-                  <>
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="w-5 h-5"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                      <line x1="12" x2="12" y1="19" y2="22" />
-                    </svg>
-                    <span className="sr-only md:not-sr-only">Record</span>
-                  </>
+                  // Outline mic: on-device dictation not enabled yet.
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="w-5 h-5"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" x2="12" y1="19" y2="22" />
+                  </svg>
                 )}
               </button>
             )}
@@ -538,6 +633,29 @@ function PhoneticWordFinderContent() {
           {status && <p className="text-gray-400 text-sm mb-2">{status}</p>}
           {asrStatus && (
             <p className="text-gray-400 text-sm mb-2">{asrStatus}</p>
+          )}
+          {isTranscribeSupported(language) && asrModelState === "loading" && (
+            <div
+              className="w-full max-w-xs h-1 mb-2 bg-gray-400/20 rounded-full overflow-hidden"
+              role="progressbar"
+              aria-label="Speech model download progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={asrProgress?.percent ?? undefined}
+            >
+              <div
+                className={`h-full bg-white rounded-full ${
+                  asrProgress?.percent == null
+                    ? "w-full animate-pulse"
+                    : "transition-[width] duration-200"
+                }`}
+                style={
+                  asrProgress?.percent == null
+                    ? undefined
+                    : { width: `${asrProgress.percent}%` }
+                }
+              ></div>
+            </div>
           )}
 
           <div className="flex items-center gap-2 flex-wrap">

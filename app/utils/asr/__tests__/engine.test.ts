@@ -45,6 +45,7 @@ function makeFakeOrt({ logitsScript, vocab }: FakeOrtOptions): {
   encoderRuns: Feeds[];
   decoderRuns: Feeds[];
   decoderOutputs: Record<string, OrtTensorLike>[];
+  createCalls: { source: string | Uint8Array; options: unknown }[];
 } {
   const encoderRuns: Feeds[] = [];
   const decoderRuns: Feeds[] = [];
@@ -92,6 +93,7 @@ function makeFakeOrt({ logitsScript, vocab }: FakeOrtOptions): {
     },
   };
 
+  const createCalls: { source: string | Uint8Array; options: unknown }[] = [];
   const ort: OrtModuleLike = {
     Tensor: class {
       constructor(
@@ -101,14 +103,17 @@ function makeFakeOrt({ logitsScript, vocab }: FakeOrtOptions): {
       ) {}
     } as unknown as OrtModuleLike["Tensor"],
     InferenceSession: {
-      create: async (path: string) =>
-        path.includes("encoder") ? encoder : decoder,
+      // The engine always creates the encoder first, then the decoder.
+      create: async (source: string | Uint8Array, options?: unknown) => {
+        const session = createCalls.length === 0 ? encoder : decoder;
+        createCalls.push({ source, options });
+        return session;
+      },
     },
-    // Deliberately no SessionOptions: exercises the plain-options fallback.
     env: { wasm: {} },
   };
 
-  return { ort, encoderRuns, decoderRuns, decoderOutputs };
+  return { ort, encoderRuns, decoderRuns, decoderOutputs, createCalls };
 }
 
 const VOCAB: Vocab = {
@@ -207,6 +212,45 @@ describe("createRecognizer greedy loop", () => {
     expect(result.tokens).toBe(36);
     expect(decoderRuns).toHaveLength(36);
     expect(result.ipa).toBe("a".repeat(36));
+  });
+
+  it("creates sessions from pre-fetched bytes (the progress-enabled path)", async () => {
+    const { ort, createCalls } = makeFakeOrt({
+      vocab: VOCAB,
+      logitsScript: [4, 2],
+    });
+    const rec = await createRecognizer({
+      ort,
+      encoderBuffer: new Uint8Array([1, 2, 3]),
+      decoderBuffer: new Uint8Array([4, 5]),
+      vocab: VOCAB,
+      heads: HEADS,
+      headDim: HEAD_DIM,
+    });
+
+    const result = await rec.transcribe(new Float32Array(16000));
+    expect(result.ipa).toBe("a");
+
+    // The fetched bytes go straight to session creation, in order.
+    expect(createCalls).toHaveLength(2);
+    expect(createCalls[0].source).toEqual(new Uint8Array([1, 2, 3]));
+    expect(createCalls[1].source).toEqual(new Uint8Array([4, 5]));
+    // Plain-options form carries the int8 session config the reference demo
+    // sets via SessionOptions.addSessionConfigEntry.
+    expect(createCalls[0].options).toEqual({
+      executionProviders: ["wasm"],
+      extra: { session: { disable_quant_qdq: "1" } },
+    });
+  });
+
+  it("requires an encoder and decoder graph (path or bytes)", async () => {
+    const { ort } = makeFakeOrt({ vocab: VOCAB, logitsScript: [4] });
+    await expect(
+      createRecognizer({
+        ort,
+        vocab: VOCAB,
+      }),
+    ).rejects.toThrow(/encoder and decoder/);
   });
 
   it("skips special tokens when stringifying ids", async () => {

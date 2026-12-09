@@ -43,12 +43,10 @@ export type OrtModuleLike = {
   ) => OrtTensorLike;
   InferenceSession: {
     create(
-      path: string,
+      source: string | Uint8Array,
       options?: unknown,
-      executionProviders?: string[],
     ): Promise<OrtSessionLike>;
   };
-  SessionOptions?: new () => { addSessionConfigEntry(key: string, value: string): void };
   env: {
     wasm: {
       wasmPaths?: string;
@@ -62,8 +60,12 @@ export type Vocab = Record<string, number>;
 
 export type CreateRecognizerOptions = {
   ort: OrtModuleLike;
-  encoderPath: string;
-  decoderPath: string;
+  /** URL of the encoder graph — or pre-fetched bytes of it. */
+  encoderPath?: string;
+  encoderBuffer?: Uint8Array;
+  /** URL of the merged-decoder graph — or pre-fetched bytes of it. */
+  decoderPath?: string;
+  decoderBuffer?: Uint8Array;
   vocabUrl?: string;
   vocab?: Vocab;
   executionProviders?: string[];
@@ -99,37 +101,28 @@ export async function createRecognizer(
   const ort = opts.ort;
 
   async function makeSession(
-    path: string,
+    source: string | Uint8Array,
     executionProviders?: string[],
   ): Promise<OrtSessionLike> {
     const eps = executionProviders || ["wasm"];
     // disable_quant_qdq keeps onnxruntime from fusing our hand-rolled
     // DequantizeLinear int8 weights into its (slower, less accurate) 8-bit
     // kernels; compute then stays in fp32, like the Starbright int8 build.
-    // Not all builds expose SessionOptions; fall back to plain options.
-    try {
-      const SessionOptions = ort.SessionOptions;
-      if (!SessionOptions) throw new Error("SessionOptions unavailable");
-      const so = new SessionOptions();
-      try {
-        so.addSessionConfigEntry("session.disable_quant_qdq", "1");
-      } catch {
-        /* ignore */
-      }
-      return await ort.InferenceSession.create(path, so, eps);
-    } catch (e) {
-      if (
-        String(e).includes("SessionOptions") ||
-        String(e).includes("constructor")
-      ) {
-        return await ort.InferenceSession.create(path, { executionProviders: eps });
-      }
-      throw e;
-    }
+    // (Plain-options equivalent of the reference demo's
+    // SessionOptions.addSessionConfigEntry call.)
+    return await ort.InferenceSession.create(source, {
+      executionProviders: eps,
+      extra: { session: { disable_quant_qdq: "1" } },
+    });
   }
 
-  const enc = await makeSession(opts.encoderPath, opts.executionProviders);
-  const dec = await makeSession(opts.decoderPath, opts.executionProviders);
+  const encoderSource = opts.encoderBuffer ?? opts.encoderPath;
+  const decoderSource = opts.decoderBuffer ?? opts.decoderPath;
+  if (!encoderSource || !decoderSource) {
+    throw new Error("Provide an encoder and decoder graph (path or bytes)");
+  }
+  const enc = await makeSession(encoderSource, opts.executionProviders);
+  const dec = await makeSession(decoderSource, opts.executionProviders);
 
   // Decode the tokenizer.json WordLevel vocab (char -> id) from the model dir.
   let vocab: Vocab | null = null;

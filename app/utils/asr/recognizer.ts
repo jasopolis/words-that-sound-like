@@ -1,6 +1,7 @@
 // Browser glue for onnxruntime-web + the IPA model graphs. Everything is
 // loaded lazily on first use so none of this (runtime, wasm binaries, model
-// weights) touches the initial page bundle.
+// weights) touches the initial page bundle, and the multi-megabyte download
+// reports byte-accurate progress so the UI can show a progress bar.
 //
 // The model files are NOT committed: they are the ONNX export of the
 // Moonshine Streaming Tiny → English IPA fine-tune (encoder + merged decoder
@@ -58,36 +59,127 @@ export function loadOrt(): Promise<OrtModuleLike> {
   return ortPromise;
 }
 
-async function checkModelAvailable(paths: ReturnType<typeof modelPaths>) {
-  // InferenceSession.create surfaces 404s as an opaque "fetch failed"; probe
-  // first so users get told exactly what is missing and where to get it.
-  const res = await fetch(paths.encoderPath, { method: "HEAD" });
-  if (!res.ok) {
-    throw new Error(
-      `Speech model not found at ${paths.encoderPath}. Run \`node scripts/fetch-asr-model.mjs\` to download the graphs into public/models/, or point NEXT_PUBLIC_ASR_MODEL_BASE at a hosted copy (see README).`,
-    );
-  }
+export type ModelLoadPhase =
+  | "tokenizer"
+  | "encoder"
+  | "decoder"
+  | "initializing";
+
+export type ModelLoadProgress = {
+  phase: ModelLoadPhase;
+  /** Bytes fetched so far, summed over all model files. */
+  loadedBytes: number;
+  /** Total bytes to fetch; 0 when the server does not report sizes. */
+  totalBytes: number;
+};
+
+function modelMissingError(url: string): Error {
+  return new Error(
+    `Speech model not found at ${url}. Run \`node scripts/fetch-asr-model.mjs\` to download the graphs into public/models/, or point NEXT_PUBLIC_ASR_MODEL_BASE at a hosted copy (see README).`,
+  );
+}
+
+/** HEAD each file: fails fast with a setup hint, and reports the sizes. */
+async function probeModelFiles(paths: ReturnType<typeof modelPaths>): Promise<{
+  tokenizerBytes: number;
+  encoderBytes: number;
+  decoderBytes: number;
+}> {
+  const head = async (url: string): Promise<number> => {
+    const res = await fetch(url, { method: "HEAD" });
+    if (!res.ok) throw modelMissingError(url);
+    return Number(res.headers.get("content-length")) || 0;
+  };
+  const [tokenizerBytes, encoderBytes, decoderBytes] = await Promise.all([
+    head(paths.vocabUrl),
+    head(paths.encoderPath),
+    head(paths.decoderPath),
+  ]);
+  return { tokenizerBytes, encoderBytes, decoderBytes };
 }
 
 /**
- * Fail fast when the model graphs are missing, before the user records a
- * snippet they cannot transcribe.
+ * Download with progress: streams the response body and reports cumulative
+ * byte counts (total stays 0 when content-length is unknown).
  */
-export function checkModelFiles(): Promise<void> {
-  return checkModelAvailable(modelPaths());
+async function fetchBuffer(
+  url: string,
+  onChunk: (loaded: number, total: number) => void,
+): Promise<Uint8Array> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Failed to fetch ${url}: HTTP ${res.status}`);
+  const total = Number(res.headers.get("content-length")) || 0;
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    onChunk(buf.length, total || buf.length);
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.length;
+    onChunk(loaded, total);
+  }
+  const out = new Uint8Array(loaded);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
 }
 
 let recognizerPromise: Promise<Recognizer> | null = null;
 
-export function getRecognizer(): Promise<Recognizer> {
+export function getRecognizer(
+  onProgress?: (progress: ModelLoadProgress) => void,
+): Promise<Recognizer> {
   if (!recognizerPromise) {
     recognizerPromise = (async () => {
       const paths = modelPaths();
-      await checkModelAvailable(paths);
-      const ort = await loadOrt();
+      const sizes = await probeModelFiles(paths);
+      const totalBytes =
+        sizes.tokenizerBytes + sizes.encoderBytes + sizes.decoderBytes;
+
+      // Kick the wasm runtime download off in parallel with the graphs.
+      const ortPromiseStarted = loadOrt();
+
+      let loadedBytes = 0;
+      onProgress?.({ phase: "tokenizer", loadedBytes, totalBytes });
+      const tokRes = await fetch(paths.vocabUrl);
+      if (!tokRes.ok) throw new Error(`Failed to load tokenizer: ${tokRes.status}`);
+      const tok = await tokRes.json();
+      loadedBytes += sizes.tokenizerBytes;
+
+      const enc = await fetchBuffer(paths.encoderPath, (loaded) => {
+        onProgress?.({
+          phase: "encoder",
+          loadedBytes: loadedBytes + loaded,
+          totalBytes,
+        });
+      });
+      loadedBytes += enc.length;
+
+      const dec = await fetchBuffer(paths.decoderPath, (loaded) => {
+        onProgress?.({
+          phase: "decoder",
+          loadedBytes: loadedBytes + loaded,
+          totalBytes,
+        });
+      });
+      loadedBytes += dec.length;
+
+      onProgress?.({ phase: "initializing", loadedBytes, totalBytes });
+      const ort = await ortPromiseStarted;
       return createRecognizer({
         ort,
-        ...paths,
+        encoderBuffer: enc,
+        decoderBuffer: dec,
+        vocab: tok?.model?.vocab,
         executionProviders: ["wasm"],
         heads: MODEL_HEADS,
         headDim: MODEL_HEAD_DIM,
@@ -111,6 +203,7 @@ export function describeAsrError(err: unknown): string {
     return "No microphone was found on this device.";
   }
   const message = err instanceof Error ? err.message : String(err);
+  if (e && e.name === "MicUnavailableError") return message;
   if (/Speech model not found/.test(message)) return message;
   if (/decoder|encoder|onnx|tokeniz/i.test(message)) {
     return `Could not load the speech model: ${message}`;
