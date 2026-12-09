@@ -14,9 +14,10 @@ import { startMicRecording, type MicRecording } from "./utils/asr/recorder";
 import { isTranscribeSupported, transcriptionToQuery } from "./utils/asr/query";
 import { getWiktionaryUrl } from "./utils/wiktionary";
 
-// Longest clip the on-device speech model was trained on (see its
-// training config: max-audio-seconds 12).
-const MAX_RECORD_SECONDS = 12;
+// Recording cap: a single word is the target use case, and shorter clips
+// decode faster on-device. The model itself was trained on clips up to ~12 s,
+// so 10 s stays well inside its window.
+const MAX_RECORD_SECONDS = 10;
 
 // Language options
 const LANGUAGES = [
@@ -401,15 +402,10 @@ function PhoneticWordFinderContent() {
     );
   }, []);
 
-  // The mic button is a small state machine: first click enables on-device
-  // dictation (lazy model load with progress), later clicks record snippets
-  // that are transcribed locally instead of typing a query.
-  const handleMicClick = useCallback(async () => {
-    // Recording → stop, transcribe on-device and search with the IPA.
-    if (isRecording) {
-      const recording = recordingRef.current;
-      recordingRef.current = null;
-      setIsRecording(false);
+  // Stop → transcribe on-device → search with the resulting IPA. Shared by
+  // the user clicking stop and by the recording duration cap firing.
+  const finishRecording = useCallback(
+    async (recording: MicRecording | null) => {
       if (!recording) return;
       try {
         setIsTranscribing(true);
@@ -441,6 +437,20 @@ function PhoneticWordFinderContent() {
       } finally {
         setIsTranscribing(false);
       }
+    },
+    [performSearch, reportModelProgress],
+  );
+
+  // The mic button is a small state machine: first click enables on-device
+  // dictation (lazy model load with progress), later clicks record snippets
+  // that are transcribed locally instead of typing a query.
+  const handleMicClick = useCallback(async () => {
+    // Recording → stop, transcribe on-device and search with the IPA.
+    if (isRecording) {
+      const recording = recordingRef.current;
+      recordingRef.current = null;
+      setIsRecording(false);
+      await finishRecording(recording);
       return;
     }
 
@@ -469,14 +479,26 @@ function PhoneticWordFinderContent() {
     // Model ready → record.
     try {
       setError("");
-      recordingRef.current = await startMicRecording(MAX_RECORD_SECONDS);
+      recordingRef.current = await startMicRecording(
+        MAX_RECORD_SECONDS,
+        () => {
+          // The duration cap ended the capture; finish it exactly like a
+          // user stop so the snippet still gets transcribed.
+          const recording = recordingRef.current;
+          recordingRef.current = null;
+          setIsRecording(false);
+          void finishRecording(recording);
+        },
+      );
       setIsRecording(true);
-      setAsrStatus("Recording... click again to stop");
+      setAsrStatus(
+        `Recording... click again to stop (up to ${MAX_RECORD_SECONDS} s)`,
+      );
     } catch (err) {
       console.error(err);
       setError(describeAsrError(err));
     }
-  }, [isRecording, asrModelState, performSearch, reportModelProgress]);
+  }, [isRecording, asrModelState, finishRecording]);
 
   // Abandon any in-flight recording when the language (and with it the mic
   // button) changes.
@@ -543,8 +565,10 @@ function PhoneticWordFinderContent() {
                 onClick={handleMicClick}
                 disabled={loading || isTranscribing || asrModelState === "loading"}
                 aria-label={micLabel}
-                title={micLabel}
-                className={`px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
+                aria-describedby={
+                  asrModelState !== "ready" ? "mic-tooltip" : undefined
+                }
+                className={`group relative px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
                   isRecording
                     ? "bg-transparent border-red-400/60 text-red-400 hover:text-white hover:border-white"
                     : asrModelState === "ready"
@@ -604,6 +628,15 @@ function PhoneticWordFinderContent() {
                     <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                     <line x1="12" x2="12" y1="19" y2="22" />
                   </svg>
+                )}
+                {asrModelState !== "ready" && (
+                  <span
+                    id="mic-tooltip"
+                    role="tooltip"
+                    className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 w-max max-w-[70vw] -translate-x-1/2 text-center rounded bg-white px-2 py-1 text-sm text-primary opacity-0 shadow transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                  >
+                    {micLabel}
+                  </span>
                 )}
               </button>
             )}

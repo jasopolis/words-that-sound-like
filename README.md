@@ -34,7 +34,7 @@ Notes:
   button is offered for the English (UK/US) dictionaries. The similarity
   scoring tolerates accent differences (related sounds get small
   penalties), so UK results are still useful.
-- Recordings are capped at 12 s; a single word works best.
+- Recordings are capped at 10 s; a single word works best.
 
 ## Similarity scores
 

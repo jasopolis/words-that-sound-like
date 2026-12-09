@@ -10,7 +10,6 @@ export type MicRecording = {
   /** Stop recording and discard the audio. */
   cancel: () => void;
 };
-
 export class MicUnavailableError extends Error {
   constructor(message: string, readonly cause?: unknown) {
     super(message);
@@ -18,8 +17,14 @@ export class MicUnavailableError extends Error {
   }
 }
 
+/**
+ * Start a mic recording. `onAutoStop` fires once when the max-duration
+ * timer ends the capture, so callers can treat the cap exactly like the
+ * user clicking stop (it never fires when they stop or cancel first).
+ */
 export async function startMicRecording(
-  maxSeconds = 12,
+  maxSeconds = 10,
+  onAutoStop?: () => void,
 ): Promise<MicRecording> {
   if (
     typeof navigator === "undefined" ||
@@ -78,7 +83,9 @@ export async function startMicRecording(
 
   recorder.start();
   timer = setTimeout(() => {
-    if (recorder.state !== "inactive") recorder.stop();
+    if (recorder.state === "inactive") return;
+    recorder.stop();
+    onAutoStop?.();
   }, maxSeconds * 1000);
 
   return {

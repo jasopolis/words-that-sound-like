@@ -391,6 +391,31 @@ describe("recording pipeline", () => {
     expect(samples.length).toBe(16);
   });
 
+  it("notifies via onAutoStop when the duration cap fires", async () => {
+    let autoStopped = false;
+    const recording = await startMicRecording(0.05, () => {
+      autoStopped = true;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(autoStopped).toBe(true);
+    // The finalized recording still yields its samples.
+    const samples = await recording.stop();
+    expect(samples.length).toBe(16);
+  });
+
+  it("does not call onAutoStop when the user stops first", async () => {
+    let autoStopped = false;
+    const recording = await startMicRecording(60, () => {
+      autoStopped = true;
+    });
+
+    await recording.stop();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(autoStopped).toBe(false);
+    recording.cancel(); // clears the pending cap timer
+  });
+
   it("cancel releases the stream without resolving audio", async () => {
     const recording = await startMicRecording();
     recording.cancel();
