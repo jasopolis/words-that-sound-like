@@ -614,6 +614,8 @@ function PhoneticWordFinderContent() {
                 ) : (
                   // Outline mic with a small down arrow in the corner: this
                   // button downloads the on-device model before recording.
+                  // The mic glyph is scaled down and nudged up-left so the
+                  // arrow gets its own corner — the two marks never touch.
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24"
@@ -625,12 +627,19 @@ function PhoneticWordFinderContent() {
                     className="w-5 h-5"
                     aria-hidden="true"
                   >
-                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                    <line x1="12" x2="12" y1="19" y2="22" />
+                    <g
+                      data-testid="mic-glyph"
+                      transform="translate(1.2 2) scale(0.8)"
+                    >
+                      <path
+                        d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"
+                      />
+                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                      <line x1="12" x2="12" y1="19" y2="22" />
+                    </g>
                     <g data-testid="download-arrow">
-                      <path d="M18.5 16.5v5" />
-                      <path d="M16.5 19.5l2 2 2-2" />
+                      <path d="M20.5 13.6v4.8" />
+                      <path d="M18.3 16.2l2.2 2.2 2.2-2.2" />
                     </g>
                   </svg>
                 )}
