@@ -77,6 +77,24 @@ const LANGUAGE_EXAMPLES: Record<string, string[]> = {
   zh_hant: ["房子", "書", "水"],
 };
 
+// BCP 47 tags for the language of result words. Most codes are already valid,
+// so only the variants that differ are listed here.
+const LANGUAGE_TAGS: Record<string, string> = {
+  en_UK: "en-GB",
+  en_US: "en-US",
+  es_ES: "es-ES",
+  es_MX: "es-MX",
+  fr_FR: "fr-FR",
+  fr_QC: "fr-CA",
+  ma: "ms",
+  pt_BR: "pt-BR",
+  vi_C: "vi",
+  vi_N: "vi",
+  vi_S: "vi",
+  zh_hans: "zh-Hans",
+  zh_hant: "zh-Hant",
+};
+
 type SearchResult = {
   word: string;
   ipa: string;
@@ -102,6 +120,10 @@ function PhoneticWordFinderContent() {
   const hasSyncedFromUrlRef = useRef(false);
   const prevLanguageRef = useRef<string | null>(null);
   const initialQueryRef = useRef<string | null>(null);
+  const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const pendingResultsFocusRef = useRef(false);
+
+  const languageTag = LANGUAGE_TAGS[language] ?? language;
 
   const INITIAL_ITEMS = 50;
   const ITEMS_PER_LOAD = 50;
@@ -341,15 +363,44 @@ function PhoneticWordFinderContent() {
   };
 
   const handleSearch = () => {
+    pendingResultsFocusRef.current = true;
     setSearchQuery(inputValue); // Update searchQuery (which will update URL) and perform search
     performSearch(inputValue);
   };
 
+  const handleExampleSearch = (example: string) => {
+    pendingResultsFocusRef.current = true;
+    setInputValue(example);
+    setSearchQuery(example);
+    performSearch(example);
+  };
+
+  // After a user-initiated search, move focus to the results heading so
+  // keyboard/screen-reader users land on the results instead of staying in
+  // the search field (this also scrolls the results into view on mobile).
+  useEffect(() => {
+    if (loading || !pendingResultsFocusRef.current) return;
+    pendingResultsFocusRef.current = false;
+    if (results.length > 0) {
+      resultsHeadingRef.current?.focus();
+    }
+  }, [loading, results]);
+
   return (
-    <div className="min-h-screen flex flex-col">
-      <div className="w-full max-w-6xl mx-auto px-8 py-12 md:py-24 flex-1">
+    <div className="min-h-dvh flex flex-col">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-3 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:text-primary"
+      >
+        Skip to content
+      </a>
+      <main
+        id="main"
+        tabIndex={-1}
+        className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 md:py-24 flex-1 focus:outline-none"
+      >
         {/* Header */}
-        <header className="mb-8">
+        <header className="mb-6 sm:mb-8">
           <h1 className="text-2xl md:text-3xl font-light mb-2 text-white/60">
             Words that sound like...
           </h1>
@@ -359,12 +410,16 @@ function PhoneticWordFinderContent() {
         </header>
 
         {/* Language selector */}
-        <nav className="mb-6">
+        <div className="mb-6">
+          <label htmlFor="language" className="sr-only">
+            Dictionary language
+          </label>
           <select
+            id="language"
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
             disabled={loading}
-            className="bg-transparent text-white px-4 py-2 border border-gray-400 rounded hover:border-white focus:outline-none focus:border-white focus:ring-1 focus:ring-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="w-full sm:w-auto max-w-full min-h-11 bg-transparent text-base text-white px-4 py-2 border border-gray-400 rounded hover:border-white focus:outline-none focus:border-white focus:ring-1 focus:ring-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code} className="bg-primary">
@@ -372,24 +427,40 @@ function PhoneticWordFinderContent() {
               </option>
             ))}
           </select>
-        </nav>
+        </div>
 
         {/* Search bar */}
-        <div className="mb-8">
+        <form
+          role="search"
+          className="mb-8"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSearch();
+          }}
+        >
           <div className="flex gap-2 mb-3">
+            <label htmlFor="word-search" className="sr-only">
+              Word or IPA to search
+            </label>
             <input
-              type="text"
+              id="word-search"
+              type="search"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-              placeholder="Enter a word or IPA notation..."
-              disabled={loading}
-              className="flex-1 bg-transparent border border-gray-400 rounded text-white px-4 py-2 focus:outline-none focus:border-white focus:ring-1 focus:ring-white disabled:opacity-50 placeholder-gray-400 transition-colors"
+              placeholder="Enter a word or IPA notation…"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              dir="auto"
+              className="min-w-0 min-h-11 flex-1 bg-transparent border border-gray-400 rounded text-base text-white px-4 py-2 focus:outline-none focus:border-white focus:ring-1 focus:ring-white placeholder:text-white/60 transition-colors"
             />
             <button
-              onClick={handleSearch}
+              type="submit"
               disabled={loading}
-              className="px-4 md:px-3 py-2 bg-transparent border border-gray-400 rounded text-gray-400 hover:text-white hover:border-white focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              aria-label="Search"
+              className="min-h-11 min-w-11 shrink-0 px-4 md:px-3 py-2 bg-transparent border border-gray-400 rounded text-white/80 hover:text-white hover:border-white focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -409,67 +480,97 @@ function PhoneticWordFinderContent() {
             </button>
           </div>
 
-          {status && <p className="text-gray-400 text-sm mb-2">{status}</p>}
+          {status && (
+            <p role="status" className="text-white/70 text-sm mb-2">
+              {status}
+            </p>
+          )}
 
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-gray-400 text-sm">Try:</span>
-            {(LANGUAGE_EXAMPLES[language] || LANGUAGE_EXAMPLES["en_US"]).map(
-              (example) => (
-                <button
-                  key={example}
-                  onClick={() => {
-                    setInputValue(example);
-                    setSearchQuery(example); // Update searchQuery (which will update URL)
-                    performSearch(example);
-                  }}
-                  disabled={loading}
-                  className="px-3 py-1 bg-gray-400/10 border border-gray-400/30 rounded-full text-sm text-gray-300 hover:text-white hover:border-gray-400 hover:bg-gray-400/20 focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-mono"
-                >
-                  {example}
-                </button>
-              ),
-            )}
+            <span id="example-label" className="text-white/70 text-sm">
+              Try:
+            </span>
+            <div
+              role="group"
+              aria-labelledby="example-label"
+              className="flex flex-wrap gap-2"
+            >
+              {(LANGUAGE_EXAMPLES[language] || LANGUAGE_EXAMPLES["en_US"]).map(
+                (example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => handleExampleSearch(example)}
+                    disabled={loading}
+                    lang={languageTag}
+                    dir="auto"
+                    className="inline-flex min-h-11 items-center px-3 py-1 bg-gray-400/10 border border-gray-400/30 rounded-full text-sm text-gray-300 hover:text-white hover:border-gray-400 hover:bg-gray-400/20 focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-mono"
+                  >
+                    {example}
+                  </button>
+                ),
+              )}
+            </div>
           </div>
-        </div>
+        </form>
 
         {/* Error message */}
         {error && (
-          <div className="mb-6 p-4 bg-red-500/10 border border-red-500/30 text-red-300 rounded">
+          <div
+            role="alert"
+            className="mb-6 p-4 bg-red-500/10 border border-red-500/30 text-red-300 rounded"
+          >
             {error}
           </div>
         )}
 
         {/* Loading state */}
         {loading && (
-          <div className="text-center py-16">
-            <div className="inline-block w-12 h-12 border-4 border-gray-400 border-t-white rounded-full animate-spin mb-4 opacity-30"></div>
-            <p className="text-gray-400">Searching...</p>
+          <div role="status" className="text-center py-16">
+            <div
+              aria-hidden="true"
+              className="inline-block w-12 h-12 border-4 border-gray-400 border-t-white rounded-full animate-spin motion-reduce:animate-none mb-4 opacity-30"
+            ></div>
+            <p className="text-white/70">
+              {dictionary ? "Searching…" : "Loading dictionary…"}
+            </p>
           </div>
         )}
 
         {/* Results */}
         {results.length > 0 && (
-          <article className="w-full">
-            <div className="flex justify-between items-center mb-6 pb-4 border-b border-gray-400/30">
-              <h2 className="text-xl text-white/60">
+          <article aria-labelledby="results-heading">
+            <div className="flex flex-wrap justify-between items-start gap-x-4 gap-y-2 mb-6 pb-4 border-b border-gray-400/30">
+              <h2
+                id="results-heading"
+                ref={resultsHeadingRef}
+                tabIndex={-1}
+                className="text-xl text-white/60 focus:outline-none scroll-mt-6"
+              >
                 Results for{" "}
-                <span className="font-mono text-white/90">
+                <span className="font-mono text-white/90 break-words">
                   {results[0].queryIPA}
                 </span>
               </h2>
-              <span className="px-3 py-1 bg-gray-400/20 text-gray-400 text-sm text-center rounded-full">
+              <span
+                role="status"
+                className="shrink-0 px-3 py-1 bg-gray-400/20 text-white/80 text-sm text-center rounded-full"
+              >
                 {allResults.length.toLocaleString()} matches
               </span>
             </div>
 
-            <div className="space-y-2">
-              {results.map((result, idx) => (
-                <div
-                  key={idx}
-                  className="flex justify-between items-center p-4 hover:bg-white/5 rounded transition-colors"
+            <ul className="space-y-2" lang={languageTag}>
+              {results.map((result) => (
+                <li
+                  key={`${result.word}-${result.ipa}`}
+                  className="result-row relative flex items-center justify-between gap-3 p-4 hover:bg-white/5 focus-within:bg-white/5 rounded transition-colors"
                 >
-                  <div className="flex-1">
-                    <div className="text-lg mb-1 text-white/90">
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className="text-lg mb-1 text-white/90 break-words"
+                      dir="auto"
+                    >
                       {(() => {
                         const wiktionaryUrl = getWiktionaryUrl(
                           result.word,
@@ -481,7 +582,7 @@ function PhoneticWordFinderContent() {
                               href={wiktionaryUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="underline decoration-white/20 hover:decoration-white/70 hover:text-white transition-colors"
+                              className="underline decoration-white/20 hover:decoration-white/70 hover:text-white transition-colors after:absolute after:inset-0 after:rounded after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-white"
                               aria-label={`Open "${result.word}" on Wiktionary`}
                               title="Open on Wiktionary"
                             >
@@ -492,29 +593,34 @@ function PhoneticWordFinderContent() {
                         return <span>{result.word}</span>;
                       })()}
                     </div>
-                    <div className="font-mono text-sm text-white/70">
+                    <div
+                      className="font-mono text-sm text-white/70 break-words"
+                      dir="auto"
+                    >
                       {result.ipa}
                     </div>
                   </div>
-                  <span className="px-3 py-1 bg-gray-400/20 text-gray-400 text-sm rounded-full">
+                  <span className="shrink-0 px-3 py-1 bg-gray-400/20 text-white/80 text-sm rounded-full">
                     {result.similarity}%
                   </span>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
 
             {/* Show more / Show all buttons */}
             {results.length < allResults.length && (
-              <div className="mt-6 flex items-center justify-center gap-3">
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <button
+                  type="button"
                   onClick={handleShowMore}
-                  className="px-6 py-2 bg-transparent border border-gray-400 rounded text-gray-400 hover:text-white hover:border-white focus:outline-none focus:ring-1 focus:ring-white transition-colors"
+                  className="min-h-11 px-6 py-2 bg-transparent border border-gray-400 rounded text-white/80 hover:text-white hover:border-white focus:outline-none focus:ring-1 focus:ring-white transition-colors"
                 >
                   Show more
                 </button>
                 <button
+                  type="button"
                   onClick={handleShowAll}
-                  className="px-6 py-2 bg-transparent border border-gray-400 rounded text-gray-400 hover:text-white hover:border-white focus:outline-none focus:ring-1 focus:ring-white transition-colors"
+                  className="min-h-11 px-6 py-2 bg-transparent border border-gray-400 rounded text-white/80 hover:text-white hover:border-white focus:outline-none focus:ring-1 focus:ring-white transition-colors"
                 >
                   Show all ({allResults.length.toLocaleString()})
                 </button>
@@ -529,35 +635,35 @@ function PhoneticWordFinderContent() {
           !error &&
           searchQuery &&
           hasSearched && (
-            <div className="text-center py-16">
-              <p className="text-gray-400 text-lg">
+            <div role="status" className="text-center py-16">
+              <p className="text-white/70 text-lg">
                 No similar words found. Try a different query.
               </p>
             </div>
           )}
-      </div>
+      </main>
 
       {/* Footer */}
-      <footer className="w-full flex gap-2 justify-center items-center text-center py-4 text-base text-white/80">
+      <footer className="w-full flex flex-wrap justify-center items-center gap-x-2 gap-y-1 text-center text-base text-white/80 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <p>
           See on{" "}
           <a
             href="https://github.com/jasopolis/words-that-sound-like"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-white transition-colors"
+            className="inline-block py-1 underline hover:text-white transition-colors"
           >
             GitHub
           </a>
         </p>
-        <p> {"|"}</p>
+        <p aria-hidden="true">|</p>
         <p>
           Data from{" "}
           <a
             href="https://github.com/open-dict-data/ipa-dict"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-white transition-colors"
+            className="inline-block py-1 underline hover:text-white transition-colors"
           >
             open-dict-data/ipa-dict
           </a>
@@ -571,10 +677,13 @@ export default function PhoneticWordFinder() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center">
+        <div className="min-h-dvh flex items-center justify-center" role="status">
           <div className="text-center">
-            <div className="inline-block w-12 h-12 border-4 border-gray-400 border-t-white rounded-full animate-spin mb-4 opacity-30"></div>
-            <p className="text-gray-400">Loading...</p>
+            <div
+              aria-hidden="true"
+              className="inline-block w-12 h-12 border-4 border-gray-400 border-t-white rounded-full animate-spin motion-reduce:animate-none mb-4 opacity-30"
+            ></div>
+            <p className="text-white/70">Loading...</p>
           </div>
         </div>
       }

@@ -6,10 +6,36 @@
 
   /* Font families - these become available as font-* utilities */
   --font-sans: "Didact Gothic", sans-serif;
-  --font-mono: "Source Code Pro", monospace;
+  --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Match native form controls, scrollbars and overscroll to the dark theme. */
+:root {
+  color-scheme: dark;
 }
 
 body {
   background-color: #39424e;
   font-family: var(--font-sans);
+}
+
+/* Skip layout/paint for off-screen result rows. The list stays in the DOM
+   (links, focus, screen readers and find-in-page keep working); browsers that
+   don't support this simply render every row. Rows are 84px tall including
+   p-4, so 52px is the content-box estimate; `auto` remembers the real height
+   after a row has been rendered once. */
+.result-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
+
+/* Respect users who ask the OS to reduce motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
