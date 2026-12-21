@@ -6,7 +6,6 @@ import type { DictionaryEntry } from "./utils/dictionary";
 import { parseDictionaryLine, splitIpaVariants } from "./utils/dictionary";
 import { calculateSimilarity } from "./utils/phonetic";
 import { getWiktionaryUrl } from "./utils/wiktionary";
-import { useSpeechToIpa } from "./utils/asr";
 
 // Language options
 const LANGUAGES = [
@@ -240,22 +239,6 @@ function PhoneticWordFinderContent() {
     [dictionary],
   );
 
-  // Voice input: one spoken word -> IPA -> the existing phonetic search.
-  const {
-    status: asrStatus,
-    error: asrError,
-    busy: asrBusy,
-    recording: asrRecording,
-    start: startListening,
-    stop: stopListening,
-  } = useSpeechToIpa((ipa) => {
-    if (!ipa) return;
-    const query = `/${ipa}/`;
-    setInputValue(query);
-    setSearchQuery(query);
-    performSearch(query);
-  });
-
   // Update URL when state changes (but not during initialization)
   useEffect(() => {
     if (!hasSyncedFromUrlRef.current) return;
@@ -474,46 +457,6 @@ function PhoneticWordFinderContent() {
               className="min-w-0 min-h-11 flex-1 bg-transparent border border-gray-400 rounded text-base text-white px-4 py-2 focus:outline-none focus:border-white focus:ring-1 focus:ring-white placeholder:text-white/60 transition-colors"
             />
             <button
-              type="button"
-              onClick={() => (asrRecording ? stopListening() : startListening())}
-              disabled={asrBusy}
-              aria-label={asrRecording ? "Stop recording" : "Search by voice"}
-              aria-pressed={asrRecording}
-              className={`min-h-11 min-w-11 shrink-0 px-3 py-2 bg-transparent border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
-                asrRecording
-                  ? "border-white text-white animate-pulse motion-reduce:animate-none"
-                  : "border-gray-400 text-white/80 hover:text-white hover:border-white"
-              }`}
-            >
-              {asrRecording ? (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  className="w-5 h-5"
-                  aria-hidden="true"
-                >
-                  <rect x="7" y="7" width="10" height="10" rx="1" />
-                </svg>
-              ) : (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-5 h-5"
-                  aria-hidden="true"
-                >
-                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                  <line x1="12" y1="19" x2="12" y2="22" />
-                </svg>
-              )}
-            </button>
-            <button
               type="submit"
               disabled={loading}
               aria-label="Search"
@@ -540,20 +483,6 @@ function PhoneticWordFinderContent() {
           {status && (
             <p role="status" className="text-white/70 text-sm mb-2">
               {status}
-            </p>
-          )}
-
-          {(asrRecording || asrStatus === "transcribing") && (
-            <p role="status" className="text-white/70 text-sm mb-2">
-              {asrRecording
-                ? "Listening… speak one word"
-                : "Transcribing…"}
-            </p>
-          )}
-
-          {asrError && (
-            <p role="alert" className="text-red-300 text-sm mb-2">
-              {asrError}
             </p>
           )}
 
