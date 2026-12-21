@@ -9,11 +9,8 @@ export type AsrStatus =
 
 export type ModelState = "unknown" | "downloading" | "ready";
 
-export type ModelProgress = { loadedBytes: number; totalBytes: number };
-
 type WorkerReply =
   | { type: "ready" }
-  | { type: "progress"; loadedBytes: number; totalBytes: number }
   | { type: "result"; id: number; ipa: string }
   | { type: "error"; message: string };
 
@@ -90,7 +87,6 @@ function pickMimeType(): string | undefined {
 export function useSpeechToIpa(onResult: (ipa: string) => void) {
   const [status, setStatus] = useState<AsrStatus>("idle");
   const [modelState, setModelState] = useState<ModelState>("unknown");
-  const [progress, setProgress] = useState<ModelProgress | null>(null);
   const [error, setError] = useState("");
   const workerRef = useRef<Worker | null>(null);
   const readyRef = useRef<Promise<void> | null>(null);
@@ -115,12 +111,7 @@ export function useSpeechToIpa(onResult: (ipa: string) => void) {
       });
       worker.onmessage = (e: MessageEvent<WorkerReply>) => {
         const msg = e.data;
-        if (msg.type === "progress") {
-          setProgress({
-            loadedBytes: msg.loadedBytes,
-            totalBytes: msg.totalBytes,
-          });
-        } else if (msg.type === "result") {
+        if (msg.type === "result") {
           pendingRef.current?.resolve(msg.ipa);
           pendingRef.current = null;
         } else if (msg.type === "error") {
@@ -133,19 +124,16 @@ export function useSpeechToIpa(onResult: (ipa: string) => void) {
     if (!readyRef.current) {
       const worker = workerRef.current;
       setModelState("downloading");
-      setProgress(null);
       readyRef.current = new Promise<void>((resolve, reject) => {
         const onMessage = (e: MessageEvent<WorkerReply>) => {
           if (e.data.type === "ready") {
             worker.removeEventListener("message", onMessage);
             setModelState("ready");
-            setProgress(null);
             resolve();
           } else if (e.data.type === "error") {
             worker.removeEventListener("message", onMessage);
             readyRef.current = null;
             setModelState("unknown");
-            setProgress(null);
             reject(new Error(e.data.message));
           }
         };
@@ -270,7 +258,6 @@ export function useSpeechToIpa(onResult: (ipa: string) => void) {
   return {
     status,
     modelState,
-    progress,
     error,
     busy,
     recording,

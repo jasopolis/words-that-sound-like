@@ -11,12 +11,6 @@ self.onmessage = async (e) => {
       wasmUrl: "/runtime/wtsl_engine.wasm",
       weightsUrl: "/runtime/ctc_ipa_q8.bin",
       vocabUrl: "/runtime/ctc_vocab.json",
-      onProgress: (p) =>
-        self.postMessage({
-          type: "progress",
-          loadedBytes: p.loadedBytes,
-          totalBytes: p.totalBytes,
-        }),
     });
     try {
       await enginePromise;

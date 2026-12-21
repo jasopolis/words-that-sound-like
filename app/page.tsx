@@ -244,7 +244,6 @@ function PhoneticWordFinderContent() {
   const {
     status: asrStatus,
     modelState: asrModelState,
-    progress: asrProgress,
     error: asrError,
     busy: asrBusy,
     recording: asrRecording,
@@ -257,14 +256,6 @@ function PhoneticWordFinderContent() {
     setSearchQuery(query);
     performSearch(query);
   });
-
-  const asrPercent =
-    asrProgress && asrProgress.totalBytes > 0
-      ? Math.min(
-          100,
-          Math.floor((asrProgress.loadedBytes / asrProgress.totalBytes) * 100),
-        )
-      : null;
 
   // Update URL when state changes (but not during initialization)
   useEffect(() => {
@@ -497,10 +488,10 @@ function PhoneticWordFinderContent() {
                     : "Download speech model and start recording"
               }
               aria-pressed={asrRecording}
-              className={`min-h-11 min-w-11 shrink-0 px-3 py-2 bg-transparent border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
+              className={`min-h-11 min-w-11 shrink-0 px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
                 asrRecording
-                  ? "border-white text-white animate-pulse motion-reduce:animate-none"
-                  : "border-gray-400 text-white/80 hover:text-white hover:border-white"
+                  ? "border-red-500 bg-red-500 text-white hover:bg-red-400"
+                  : "bg-transparent border-gray-400 text-white/80 hover:text-white hover:border-white"
               }`}
             >
               {asrRecording ? (
@@ -513,6 +504,12 @@ function PhoneticWordFinderContent() {
                 >
                   <rect x="7" y="7" width="10" height="10" rx="1" />
                 </svg>
+              ) : asrStatus === "loading" ? (
+                <span
+                  role="status"
+                  aria-label="Loading speech model"
+                  className="inline-block w-5 h-5 border-2 border-gray-400 border-t-white rounded-full animate-spin motion-reduce:animate-none"
+                />
               ) : asrModelState === "ready" ? (
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -581,34 +578,6 @@ function PhoneticWordFinderContent() {
             <p role="status" className="text-white/70 text-sm mb-2">
               {status}
             </p>
-          )}
-
-          {asrStatus === "loading" && (
-            <div className="mb-3 max-w-xs">
-              <p role="status" className="text-white/70 text-sm mb-1">
-                Downloading speech model
-                {asrPercent !== null ? `… ${asrPercent}%` : "…"}
-              </p>
-              <div
-                className="w-full h-1 bg-gray-400/20 rounded-full overflow-hidden"
-                role="progressbar"
-                aria-label="Speech model download progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={asrPercent ?? undefined}
-              >
-                <div
-                  className={`h-full bg-white rounded-full ${
-                    asrPercent === null
-                      ? "w-full animate-pulse motion-reduce:animate-none"
-                      : "transition-[width] duration-200"
-                  }`}
-                  style={
-                    asrPercent === null ? undefined : { width: `${asrPercent}%` }
-                  }
-                />
-              </div>
-            </div>
           )}
 
           {(asrRecording || asrStatus === "transcribing") && (
