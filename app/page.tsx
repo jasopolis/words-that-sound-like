@@ -490,7 +490,7 @@ function PhoneticWordFinderContent() {
               aria-pressed={asrRecording}
               className={`min-h-11 min-w-11 shrink-0 px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
                 asrRecording
-                  ? "border-red-500 bg-red-500 text-white hover:bg-red-400"
+                  ? "border-red-700 bg-red-700 text-white hover:bg-red-600"
                   : "bg-transparent border-gray-400 text-white/80 hover:text-white hover:border-white"
               }`}
             >
