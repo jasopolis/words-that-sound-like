@@ -1,4 +1,4 @@
-import { toMono16k } from "../asr";
+import { describeAsrError, toMono16k } from "../asr";
 
 describe("toMono16k", () => {
   it("passes 16 kHz mono through unchanged", () => {
@@ -21,5 +21,23 @@ describe("toMono16k", () => {
     expect(out.length).toBe(1600);
     // a constant signal stays constant under linear interpolation
     expect(out[800]).toBeCloseTo(0.25, 6);
+  });
+});
+
+describe("describeAsrError", () => {
+  it("explains missing WebAssembly SIMD support", () => {
+    expect(describeAsrError(new Error("CompileError: wasm validation error"))).toMatch(
+      /WebAssembly SIMD/,
+    );
+  });
+
+  it("explains microphone permission failures", () => {
+    expect(describeAsrError(new Error("NotAllowedError: Permission denied"))).toMatch(
+      /Microphone permission/,
+    );
+  });
+
+  it("passes other messages through", () => {
+    expect(describeAsrError(new Error("boom"))).toBe("boom");
   });
 });

@@ -4,28 +4,70 @@
 //     wasmUrl: "/runtime/wtsl_engine.wasm",
 //     weightsUrl: "/runtime/ctc_ipa_q8.bin",
 //     vocabUrl: "/runtime/ctc_vocab.json",
+//     onProgress: ({ loadedBytes, totalBytes }) => { ... },
 //   });
 //   const ipa = engine.transcribe(float32Samples16k);
 //
 // Everything runs locally: no audio or text leaves the page.
 
-export async function fetchCached(url, cacheName = "wtsl-runtime-v1") {
-  if (!("caches" in globalThis)) return (await fetch(url)).arrayBuffer();
-  const cache = await caches.open(cacheName);
-  let res = await cache.match(url);
-  if (!res) {
-    res = await fetch(url);
-    if (!res.ok) throw new Error(`fetch ${url}: ${res.status}`);
-    await cache.put(url, res.clone());
+async function readWithProgress(res, report) {
+  const total = Number(res.headers.get("content-length")) || 0;
+  if (!res.body) {
+    const buf = await res.arrayBuffer();
+    report(buf.byteLength, total || buf.byteLength);
+    return buf;
   }
-  return res.arrayBuffer();
+  const reader = res.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.byteLength;
+    report(loaded, total);
+  }
+  const out = new Uint8Array(loaded);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return out.buffer;
 }
 
-export async function createEngine({ wasmUrl, weightsUrl, vocabUrl, cache = true }) {
-  const load = cache ? fetchCached : (u) => fetch(u).then((r) => r.arrayBuffer());
+export async function fetchCached(url, cacheName = "wtsl-runtime-v1", onProgress) {
+  const report = (loadedBytes, totalBytes) => onProgress?.({ loadedBytes, totalBytes });
+  if (!("caches" in globalThis)) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`fetch ${url}: ${res.status}`);
+    return readWithProgress(res, report);
+  }
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(url);
+  if (hit) {
+    const buf = await hit.arrayBuffer();
+    report(buf.byteLength, buf.byteLength);
+    return buf;
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`fetch ${url}: ${res.status}`);
+  await cache.put(url, res.clone());
+  return readWithProgress(res, report);
+}
+
+export async function createEngine({ wasmUrl, weightsUrl, vocabUrl, cache = true, onProgress }) {
+  const load = (u, cb) =>
+    cache
+      ? fetchCached(u, "wtsl-runtime-v1", cb)
+      : fetch(u)
+          .then((r) => {
+            if (!r.ok) throw new Error(`fetch ${u}: ${r.status}`);
+            return readWithProgress(r, cb ?? (() => {}));
+          });
   const [wasmBytes, weightsBytes, vocabText] = await Promise.all([
     load(wasmUrl),
-    load(weightsUrl),
+    load(weightsUrl, onProgress),
     fetch(vocabUrl).then((r) => r.text()),
   ]);
   const vocab = JSON.parse(vocabText);
@@ -62,7 +104,13 @@ export async function createEngine({ wasmUrl, weightsUrl, vocabUrl, cache = true
     return decode(ex.run_audio(ptr, audio.length));
   }
 
-  return { transcribe, maxSeconds: 3 };
+  return {
+    transcribe,
+    maxSeconds: 3,
+    get memoryBytes() {
+      return ex.memory.buffer.byteLength;
+    },
+  };
 }
 
 // Mic/CV audio at an arbitrary rate -> mono 16 kHz f32.
