@@ -472,7 +472,7 @@ function PhoneticWordFinderContent() {
               onChange={(e) => setInputValue(e.target.value)}
               placeholder={
                 asrEnabled
-                  ? "Enter word or IPA, or record a snippet (beta) ->"
+                  ? "Enter word or IPA, or record a snippet (beta) →"
                   : "Enter a word or IPA notation…"
               }
               autoComplete="off"

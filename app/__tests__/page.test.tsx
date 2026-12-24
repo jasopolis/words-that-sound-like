@@ -22,7 +22,7 @@ it("shows the voice beta tooltip and local-processing note", async () => {
   });
   expect(mic.getAttribute("title")).toBe("IPA speech-to-text (beta)");
   expect(screen.getByRole("searchbox").getAttribute("placeholder")).toBe(
-    "Enter word or IPA, or record a snippet (beta) ->",
+    "Enter word or IPA, or record a snippet (beta) →",
   );
   expect(
     screen.getByText(/Your recordings always stay on your device/),
