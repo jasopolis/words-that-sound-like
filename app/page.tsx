@@ -470,7 +470,11 @@ function PhoneticWordFinderContent() {
               type="search"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Enter a word or IPA notation…"
+              placeholder={
+                asrEnabled
+                  ? "Enter word or IPA, or record a snippet (beta) →"
+                  : "Enter a word or IPA notation…"
+              }
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
@@ -493,6 +497,7 @@ function PhoneticWordFinderContent() {
                       ? "Search by voice"
                       : "Download speech model and start recording"
                 }
+                title="IPA speech-to-text (beta)"
                 aria-pressed={asrRecording}
                 className={`min-h-11 min-w-11 shrink-0 px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
                   asrRecording
@@ -788,6 +793,20 @@ function PhoneticWordFinderContent() {
           >
             open-dict-data/ipa-dict
           </a>
+        </p>
+        <p className="basis-full max-w-2xl px-4 pt-2 text-sm text-white/60">
+          IPA speech-to-text runs locally via a custom model loaded the first
+          time you click the button. Your recordings always stay on your device,
+          and no tracking or other data is collected. The model is currently
+          English-only, and may have limited accuracy on some types of words;
+          model writeup is on the way, and feedback is always appreciated at{" "}
+          <a
+            href="mailto:wtsl-feedback@jsliu.dev"
+            className="underline hover:text-white transition-colors"
+          >
+            wtsl-feedback@jsliu.dev
+          </a>
+          !
         </p>
       </footer>
     </div>
