@@ -96,6 +96,10 @@ const LANGUAGE_TAGS: Record<string, string> = {
   zh_hant: "zh-Hant",
 };
 
+// The bundled speech model was trained on English only, so voice search is
+// offered just for the English dictionaries.
+const ASR_LANGUAGES = new Set(["en_US", "en_UK"]);
+
 type SearchResult = {
   word: string;
   ipa: string;
@@ -125,6 +129,7 @@ function PhoneticWordFinderContent() {
   const pendingResultsFocusRef = useRef(false);
 
   const languageTag = LANGUAGE_TAGS[language] ?? language;
+  const asrEnabled = ASR_LANGUAGES.has(language);
 
   const INITIAL_ITEMS = 50;
   const ITEMS_PER_LOAD = 50;
@@ -250,7 +255,9 @@ function PhoneticWordFinderContent() {
     start: startListening,
     stop: stopListening,
   } = useSpeechToIpa((ipa) => {
-    if (!ipa) return;
+    // A transcription can land after the user switched dictionaries; only
+    // apply it while an English one is still selected.
+    if (!ipa || !asrEnabled) return;
     const query = `/${ipa}/`;
     setInputValue(query);
     setSearchQuery(query);
@@ -359,6 +366,8 @@ function PhoneticWordFinderContent() {
     }
     // Clear results and error
     if (prevLanguageRef.current !== language) {
+      // Release the mic if voice search is no longer offered.
+      if (!asrEnabled) stopListening();
       setResults([]); // Clear previous results
       setAllResults([]); // Clear all results
       setLoading(false);
@@ -366,7 +375,7 @@ function PhoneticWordFinderContent() {
     }
 
     prevLanguageRef.current = language;
-  }, [language]);
+  }, [language, asrEnabled, stopListening]);
 
   const handleShowMore = () => {
     const nextCount = Math.min(
@@ -470,90 +479,92 @@ function PhoneticWordFinderContent() {
               dir="auto"
               className="min-w-0 min-h-11 flex-1 bg-transparent border border-gray-400 rounded text-base text-white px-4 py-2 focus:outline-none focus:border-white focus:ring-1 focus:ring-white placeholder:text-white/60 transition-colors"
             />
-            <button
-              type="button"
-              onClick={() =>
-                asrRecording ? stopListening() : startListening()
-              }
-              disabled={asrBusy}
-              aria-label={
-                asrRecording
-                  ? "Stop recording"
-                  : asrModelState === "ready"
-                    ? "Search by voice"
-                    : "Download speech model and start recording"
-              }
-              aria-pressed={asrRecording}
-              className={`min-h-11 min-w-11 shrink-0 px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
-                asrRecording
-                  ? "border-red-700 bg-red-700 text-white hover:bg-red-600"
-                  : "bg-transparent border-gray-400 text-white/80 hover:text-white hover:border-white"
-              }`}
-            >
-              {asrRecording ? (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  className="w-5 h-5"
-                  aria-hidden="true"
-                >
-                  <rect x="7" y="7" width="10" height="10" rx="1" />
-                </svg>
-              ) : asrStatus === "loading" ? (
-                <span
-                  role="status"
-                  aria-label="Loading speech model"
-                  className="inline-block w-5 h-5 border-2 border-gray-400 border-t-white rounded-full animate-spin motion-reduce:animate-none"
-                />
-              ) : asrModelState === "ready" ? (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-5 h-5"
-                  aria-hidden="true"
-                >
-                  <rect
-                    x="9"
-                    y="2"
-                    width="6"
-                    height="13"
-                    rx="3"
+            {asrEnabled && (
+              <button
+                type="button"
+                onClick={() =>
+                  asrRecording ? stopListening() : startListening()
+                }
+                disabled={asrBusy}
+                aria-label={
+                  asrRecording
+                    ? "Stop recording"
+                    : asrModelState === "ready"
+                      ? "Search by voice"
+                      : "Download speech model and start recording"
+                }
+                aria-pressed={asrRecording}
+                className={`min-h-11 min-w-11 shrink-0 px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center ${
+                  asrRecording
+                    ? "border-red-700 bg-red-700 text-white hover:bg-red-600"
+                    : "bg-transparent border-gray-400 text-white/80 hover:text-white hover:border-white"
+                }`}
+              >
+                {asrRecording ? (
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
                     fill="currentColor"
-                    stroke="none"
+                    className="w-5 h-5"
+                    aria-hidden="true"
+                  >
+                    <rect x="7" y="7" width="10" height="10" rx="1" />
+                  </svg>
+                ) : asrStatus === "loading" ? (
+                  <span
+                    role="status"
+                    aria-label="Loading speech model"
+                    className="inline-block w-5 h-5 border-2 border-gray-400 border-t-white rounded-full animate-spin motion-reduce:animate-none"
                   />
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                  <line x1="12" x2="12" y1="19" y2="22" />
-                </svg>
-              ) : (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-5 h-5"
-                  aria-hidden="true"
-                >
-                  <g transform="translate(1.2 2) scale(0.8)">
-                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                ) : asrModelState === "ready" ? (
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="w-5 h-5"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="9"
+                      y="2"
+                      width="6"
+                      height="13"
+                      rx="3"
+                      fill="currentColor"
+                      stroke="none"
+                    />
                     <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                     <line x1="12" x2="12" y1="19" y2="22" />
-                  </g>
-                  <g>
-                    <path d="M20.5 13.6v4.8" />
-                    <path d="M18.3 16.2l2.2 2.2 2.2-2.2" />
-                  </g>
-                </svg>
-              )}
-            </button>
+                  </svg>
+                ) : (
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="w-5 h-5"
+                    aria-hidden="true"
+                  >
+                    <g transform="translate(1.2 2) scale(0.8)">
+                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                      <line x1="12" x2="12" y1="19" y2="22" />
+                    </g>
+                    <g>
+                      <path d="M20.5 13.6v4.8" />
+                      <path d="M18.3 16.2l2.2 2.2 2.2-2.2" />
+                    </g>
+                  </svg>
+                )}
+              </button>
+            )}
             <button
               type="submit"
               disabled={loading}
@@ -584,13 +595,13 @@ function PhoneticWordFinderContent() {
             </p>
           )}
 
-          {(asrRecording || asrStatus === "transcribing") && (
+          {asrEnabled && (asrRecording || asrStatus === "transcribing") && (
             <p role="status" className="text-white/70 text-sm mb-2">
               {asrRecording ? "Listening… speak one word" : "Transcribing…"}
             </p>
           )}
 
-          {asrError && (
+          {asrEnabled && asrError && (
             <p role="alert" className="text-red-300 text-sm mb-2">
               {asrError}
             </p>
