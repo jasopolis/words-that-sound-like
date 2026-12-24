@@ -6,7 +6,8 @@
 
   /* Font families - these become available as font-* utilities */
   --font-sans: "Didact Gothic", sans-serif;
-  --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono:
+    "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* Match native form controls, scrollbars and overscroll to the dark theme. */

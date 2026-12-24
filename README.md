@@ -1,6 +1,6 @@
 # Words That Sound Like
 
-A simple lookup tool for words that sound (phonetically) like a given word.
+A simple lookup tool for words that sound (phonetically) like a given word. You can also press the microphone button and speak a word — a small speech model runs entirely in your browser (downloaded on first use).
 
 ## Similarity scores
 

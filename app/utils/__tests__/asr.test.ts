@@ -26,15 +26,15 @@ describe("toMono16k", () => {
 
 describe("describeAsrError", () => {
   it("explains missing WebAssembly SIMD support", () => {
-    expect(describeAsrError(new Error("CompileError: wasm validation error"))).toMatch(
-      /WebAssembly SIMD/,
-    );
+    expect(
+      describeAsrError(new Error("CompileError: wasm validation error")),
+    ).toMatch(/WebAssembly SIMD/);
   });
 
   it("explains microphone permission failures", () => {
-    expect(describeAsrError(new Error("NotAllowedError: Permission denied"))).toMatch(
-      /Microphone permission/,
-    );
+    expect(
+      describeAsrError(new Error("NotAllowedError: Permission denied")),
+    ).toMatch(/Microphone permission/);
   });
 
   it("passes other messages through", () => {

@@ -380,17 +380,13 @@ function PhoneticWordFinderContent() {
     setResults(allResults);
   };
 
-  const handleSearch = () => {
+  // Shared by the form submit and the example buttons: update the field and
+  // URL state, run the search, and focus the results once they land.
+  const runSearch = (query: string) => {
     pendingResultsFocusRef.current = true;
-    setSearchQuery(inputValue); // Update searchQuery (which will update URL) and perform search
-    performSearch(inputValue);
-  };
-
-  const handleExampleSearch = (example: string) => {
-    pendingResultsFocusRef.current = true;
-    setInputValue(example);
-    setSearchQuery(example);
-    performSearch(example);
+    setInputValue(query);
+    setSearchQuery(query);
+    performSearch(query);
   };
 
   // After a user-initiated search, move focus to the results heading so
@@ -453,7 +449,7 @@ function PhoneticWordFinderContent() {
           className="mb-8"
           onSubmit={(e) => {
             e.preventDefault();
-            handleSearch();
+            runSearch(inputValue);
           }}
         >
           <div className="flex gap-2 mb-3">
@@ -522,7 +518,15 @@ function PhoneticWordFinderContent() {
                   className="w-5 h-5"
                   aria-hidden="true"
                 >
-                  <rect x="9" y="2" width="6" height="13" rx="3" fill="currentColor" stroke="none" />
+                  <rect
+                    x="9"
+                    y="2"
+                    width="6"
+                    height="13"
+                    rx="3"
+                    fill="currentColor"
+                    stroke="none"
+                  />
                   <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                   <line x1="12" x2="12" y1="19" y2="22" />
                 </svg>
@@ -538,12 +542,12 @@ function PhoneticWordFinderContent() {
                   className="w-5 h-5"
                   aria-hidden="true"
                 >
-                  <g data-testid="mic-glyph" transform="translate(1.2 2) scale(0.8)">
+                  <g transform="translate(1.2 2) scale(0.8)">
                     <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
                     <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                     <line x1="12" x2="12" y1="19" y2="22" />
                   </g>
-                  <g data-testid="download-arrow">
+                  <g>
                     <path d="M20.5 13.6v4.8" />
                     <path d="M18.3 16.2l2.2 2.2 2.2-2.2" />
                   </g>
@@ -606,7 +610,7 @@ function PhoneticWordFinderContent() {
                   <button
                     key={example}
                     type="button"
-                    onClick={() => handleExampleSearch(example)}
+                    onClick={() => runSearch(example)}
                     disabled={loading}
                     lang={languageTag}
                     dir="auto"
@@ -783,7 +787,10 @@ export default function PhoneticWordFinder() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-dvh flex items-center justify-center" role="status">
+        <div
+          className="min-h-dvh flex items-center justify-center"
+          role="status"
+        >
           <div className="text-center">
             <div
               aria-hidden="true"

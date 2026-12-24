@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type AsrStatus =
-  | "idle"
-  | "loading"
-  | "recording"
-  | "transcribing"
-  | "error";
+  "idle" | "loading" | "recording" | "transcribing" | "error";
 
 export type ModelState = "unknown" | "downloading" | "ready";
 
@@ -14,8 +10,7 @@ type WorkerReply =
   | { type: "result"; id: number; ipa: string }
   | { type: "error"; message: string };
 
-export const MAX_RECORDING_SECONDS = 3;
-
+const MAX_RECORDING_SECONDS = 3;
 const MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
   "audio/webm",
@@ -64,7 +59,10 @@ export function describeAsrError(err: unknown): string {
 }
 
 // Safari supports the callback form of decodeAudioData on older versions.
-function decodeAudio(ctx: AudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
+function decodeAudio(
+  ctx: AudioContext,
+  data: ArrayBuffer,
+): Promise<AudioBuffer> {
   return new Promise((resolve, reject) => {
     const p = ctx.decodeAudioData(data, resolve, reject);
     if (p && typeof p.then === "function") p.then(resolve, reject);
@@ -105,43 +103,44 @@ export function useSpeechToIpa(onResult: (ipa: string) => void) {
   }, [onResult]);
 
   const ensureWorker = useCallback(() => {
-    if (!workerRef.current) {
-      const worker = new Worker("/runtime/asr-worker.js", {
+    const worker =
+      workerRef.current ??
+      new Worker("/runtime/asr-worker.js", {
         type: "module",
       });
+    workerRef.current = worker;
+    if (readyRef.current) return readyRef.current;
+
+    setModelState("downloading");
+    return (readyRef.current = new Promise<void>((resolve, reject) => {
+      let ready = false;
       worker.onmessage = (e: MessageEvent<WorkerReply>) => {
         const msg = e.data;
-        if (msg.type === "result") {
+        if (msg.type === "ready") {
+          ready = true;
+          setModelState("ready");
+          resolve();
+        } else if (msg.type === "result") {
           pendingRef.current?.resolve(msg.ipa);
           pendingRef.current = null;
         } else if (msg.type === "error") {
-          pendingRef.current?.reject(new Error(msg.message));
-          pendingRef.current = null;
-        }
-      };
-      workerRef.current = worker;
-    }
-    if (!readyRef.current) {
-      const worker = workerRef.current;
-      setModelState("downloading");
-      readyRef.current = new Promise<void>((resolve, reject) => {
-        const onMessage = (e: MessageEvent<WorkerReply>) => {
-          if (e.data.type === "ready") {
-            worker.removeEventListener("message", onMessage);
-            setModelState("ready");
-            resolve();
-          } else if (e.data.type === "error") {
-            worker.removeEventListener("message", onMessage);
+          const err = new Error(msg.message);
+          if (pendingRef.current) {
+            pendingRef.current.reject(err);
+            pendingRef.current = null;
+          } else if (!ready) {
+            // Init failure: allow a retry on the next tap.
             readyRef.current = null;
             setModelState("unknown");
-            reject(new Error(e.data.message));
+            reject(err);
           }
-        };
-        worker.addEventListener("message", onMessage);
-        worker.postMessage({ type: "init" });
-      });
-    }
-    return readyRef.current;
+        }
+      };
+      // Covers a failed worker script fetch, which never posts a message.
+      worker.onerror = () =>
+        reject(new Error("Could not load the speech engine."));
+      worker.postMessage({ type: "init" });
+    }));
   }, []);
 
   const transcribe = useCallback((audio: Float32Array) => {

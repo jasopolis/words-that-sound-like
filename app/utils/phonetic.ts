@@ -90,7 +90,7 @@ export function phoneticLevenshteinDistance(
 
 // Normalize IPA
 export function normalizeIPA(ipa: string): string[] {
-  let normalized = ipa
+  const normalized = ipa
     .replace(/[\/\[\]ˈˌːˑ.]/g, "")
     .toLowerCase()
     .trim();
