@@ -78,7 +78,7 @@ function pickMimeType(): string | undefined {
  * Records one spoken word and transcribes it to IPA with the local CTC model
  * (wasm engine in a worker, weights cached after the first use).
  *
- * On first use `start()` downloads the model (progress is exposed) and begins
+ * On first use `start()` downloads the model and begins
  * recording as soon as it is ready. If the model is already loaded it records
  * immediately.
  */
