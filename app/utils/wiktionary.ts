@@ -20,7 +20,6 @@ const WIKTIONARY_SUBDOMAIN_BY_LANGUAGE: Record<string, string> = {
   nb: "no",
   nl: "nl",
   or: "or",
-  pl: "pl",
   pt_BR: "pt",
   ro: "ro",
   sv: "sv",
