@@ -4,19 +4,24 @@ A simple lookup tool for words that sound (phonetically) like a given word. For 
 
 ## Similarity scores
 
-Scoring is relatively simple, based on IPA string distance but taking into account similar syllables:
+Scoring uses a feature-weighted edit distance between IPA transcriptions, in
+the spirit of ALINE (Kondrak 2002) and PanPhon:
 
-- Sounds in the same category (like /i/ and /ɪ/) get a small penalty (0.3)
-- Related sounds (like /p/ and /b/, or /s/ and /z/) get a medium penalty (0.6)
-- Completely different sounds get full penalty (1.0)
+- Each phone is described by articulatory features (place, manner, voicing,
+  nasality, laterality; vowel height, backness, rounding, tenseness, rhoticity,
+  diphthong offglide). Substitution cost is the weighted feature difference.
+- Suprasegmental and secondary distinctions (stress, tone, length, diacritics)
+  get a small fixed penalty, and a category left unmarked in the query is
+  treated as unspecified rather than mismatched.
+- Unstressed schwa can stand in for any unstressed vowel.
+- Ranking is purely phonetic: rare and common words compete on sound alone,
+  ties break alphabetically, and results render progressively with no cap.
 
-Categories are set by:
-
-- Vowels grouped by height/backness (high front, mid back, etc.)
-- Consonants by manner (stops, fricatives, nasals, liquids)
-- Voicing pairs (p/b, t/d, k/g, f/v, s/z, etc.)
-
-Note: I am not a linguist and this definitely works less well for non-Western languages (extended IPA support would be a logical next step). Definitely accepting any suggestions!
+The tokenizer handles IPA as found in
+[ipa-dict](https://github.com/open-dict-data/ipa-dict) across languages:
+stress and tone marks, contrastive length (including the ASCII `:` used for
+it in the Cantonese and Isan files), tie bars, combining diacritics, and
+affricate/diphthong digraphs.
 
 ## Getting Started
 

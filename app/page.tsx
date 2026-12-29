@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { DictionaryEntry } from "./utils/dictionary";
 import { parseDictionaryLine, splitIpaVariants } from "./utils/dictionary";
-import { calculateSimilarity } from "./utils/phonetic";
+import { prepareDictionary, search, type PreparedEntry } from "./utils/phonetic";
 import { getWiktionaryUrl } from "./utils/wiktionary";
 import { useSpeechToIpa } from "./utils/asr";
 
@@ -108,7 +108,7 @@ type SearchResult = {
 function PhoneticWordFinderContent() {
   const searchParams = useSearchParams();
   const [language, setLanguage] = useState("en_US");
-  const [dictionary, setDictionary] = useState<DictionaryEntry[] | null>(null);
+  const [dictionary, setDictionary] = useState<PreparedEntry[] | null>(null);
   const [searchQuery, setSearchQuery] = useState(""); // The actual query used for search (synced with URL)
   const [inputValue, setInputValue] = useState(""); // The input field value (not synced with URL)
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -131,7 +131,6 @@ function PhoneticWordFinderContent() {
 
   const INITIAL_ITEMS = 50;
   const ITEMS_PER_LOAD = 50;
-  const MAX_RESULTS = 1000;
 
   // Initialize from query params (only once)
   useEffect(() => {
@@ -181,7 +180,8 @@ function PhoneticWordFinderContent() {
         let queryIPADisplay = query;
 
         const isIPAInput =
-          /^[\/\[]/.test(query) || /[ɑæɔəɛɪʊʌɜθðʃʒŋɹ]/.test(query);
+          /^[\/\[]/.test(query) ||
+          /[ɑæɔəɛɪʊʌɜθðʃʒŋɹː˥˦˧˨˩]/.test(query);
 
         if (!isIPAInput) {
           const found = dictionary.find(
@@ -204,33 +204,19 @@ function PhoneticWordFinderContent() {
           queryIPADisplay = queryIpas.join(", ");
         }
 
-        const searchResults = dictionary
-          .map((item: DictionaryEntry) => {
-            let bestSimilarity = -Infinity;
-            let bestItemIPA = item.ipas[0] || "";
-
-            for (const qIpa of queryIpas) {
-              for (const itemIpa of item.ipas) {
-                const similarity = calculateSimilarity(qIpa, itemIpa);
-                if (similarity > bestSimilarity) {
-                  bestSimilarity = similarity;
-                  bestItemIPA = itemIpa;
-                }
-              }
-            }
-
-            return {
-              word: item.word,
-              ipa: bestItemIPA,
-              similarity: Math.max(0, bestSimilarity),
-              queryIPA: queryIPADisplay,
-            };
-          })
-          .filter((item: SearchResult) => item.similarity > 30)
-          .sort(
-            (a: SearchResult, b: SearchResult) => b.similarity - a.similarity,
-          )
-          .slice(0, MAX_RESULTS);
+        // Ranking is purely phonetic (rare words are never demoted); ties
+        // break alphabetically inside search() so results are deterministic.
+        // No result cap: the 30% cutoff defines relevance, and the list
+        // renders progressively.
+        const searchResults: SearchResult[] = search(
+          dictionary,
+          queryIpas,
+        ).map((item) => ({
+          word: item.word,
+          ipa: item.ipa,
+          similarity: item.score,
+          queryIPA: queryIPADisplay,
+        }));
 
         setAllResults(searchResults);
 
@@ -314,9 +300,12 @@ function PhoneticWordFinderContent() {
         const text = await response.text();
         const lines = text.split("\n").filter((line) => line.trim());
 
-        const dict = lines
+        const entries = lines
           .map(parseDictionaryLine)
           .filter((item): item is DictionaryEntry => Boolean(item));
+
+        // Tokenize once here so each search only runs the scoring loop.
+        const dict = prepareDictionary(entries);
 
         setDictionary(dict);
         setStatus(`Loaded ${dict.length.toLocaleString()} words`);
