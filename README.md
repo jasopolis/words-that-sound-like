@@ -1,11 +1,10 @@
 # Words That Sound Like
 
-A simple lookup tool for words that sound (phonetically) like a given word. For the English dictionaries you can also press the microphone button and speak a word — a small speech model runs entirely in your browser (downloaded on first use).
+A simple lookup tool for words that sound (phonetically) like a given word. Voice search (to IPA) is also available for English US/UK; upon clicking the 'download mic' button, the model is downloaded and a small speech model runs entirely in your browser.
 
 ## Similarity scores
 
-Scoring uses a feature-weighted edit distance between IPA transcriptions, in
-the spirit of ALINE (Kondrak 2002) and PanPhon:
+Scoring uses a feature-weighted edit distance between IPA transcriptions, adapted from distance calculators in [NLTK ALINE](https://www.nltk.org/api/nltk.metrics.aline.html) and [PanPhon's feature system](https://github.com/dmort27/panphon#feature-systems-panphon-and-phoible), ported to TypeScript:
 
 - Each phone is described by articulatory features (place, manner, voicing,
   nasality, laterality; vowel height, backness, rounding, tenseness, rhoticity,
@@ -26,7 +25,9 @@ stress and tone marks, contrastive length (including the ASCII `:` used for
 it in the Cantonese and Isan files), tie bars, combining diacritics, and
 affricate/diphthong digraphs.
 
-## Getting Started
+*Developer note: I'm primarily coming at this from a CS and NLP background and don't have any formal training in linguistics; I've tried my hand here at implementing my own similarity metric based on the dataset and use case, but any errors are my own and feedback is always welcome at `wtsl-feedback [@] jsliu.dev`. :)*
+
+## Running locally
 
 ```bash
 npm install
@@ -42,6 +43,6 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 npm run build
 ```
 
-## Data Source
+## Data source
 
-Pronunciation data and wordlists from [open-dict-data/ipa-dict](https://github.com/open-dict-data/ipa-dict).
+Pronunciation data and wordlists from [open-dict-data/ipa-dict](https://github.com/open-dict-data/ipa-dict). 

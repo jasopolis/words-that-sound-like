@@ -37,7 +37,7 @@ export function FeedbackMessages({
             aria-hidden="true"
             className="inline-block h-2 w-2 rounded-full bg-red-400 motion-safe:animate-pulse"
           />
-          Listening… speak one word
+          Listening… (one word per search)
         </p>
       )}
       {showTranscribing && (

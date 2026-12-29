@@ -43,5 +43,6 @@ next-env.d.ts
 
 certificates
 
-# local research tooling (issue #3 notes, gold-set reviewer page, generators)
+# local
 /research
+/design-proposals

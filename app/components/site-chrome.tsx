@@ -55,8 +55,7 @@ export function SiteHeader() {
             rel="noopener noreferrer"
             className={`inline-flex items-center gap-1.5 py-2 text-[13.5px] text-fg-2 transition-colors hover:text-white hover:underline hover:underline-offset-4 sm:text-sm ${focusRing}`}
           >
-            Data<span className="hidden sm:inline">&nbsp;source</span>{" "}
-            <ExternalLinkIcon className="h-3.5 w-3.5" />
+            ipa-dict <ExternalLinkIcon className="h-3.5 w-3.5" />
           </a>
         </nav>
       </div>
@@ -69,9 +68,9 @@ export function SiteFooter() {
     <footer className="relative z-10 mt-12 border-t border-white/10">
       <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-start justify-between gap-x-8 gap-y-2.5 px-[18px] pb-[18px] pt-3.5 text-xs leading-[1.55] text-fg-3 sm:px-7 sm:pb-[22px] sm:pt-4 sm:text-[12.5px]">
         <p className="max-w-[760px]">
-          Voice search (beta) runs entirely in your browser — the model
+          Voice search (beta) runs entirely in-browser, and a custom model (`wtsl-transcribe`)
           downloads on first use. Your recordings always stay on your device,
-          and no tracking or other data is collected. The model is English-only
+          and no tracking, cookies, or other data is stored. The model is English-only for now
           and may be less accurate on some words. Feedback:{" "}
           <a
             href="mailto:wtsl-feedback@jsliu.dev"

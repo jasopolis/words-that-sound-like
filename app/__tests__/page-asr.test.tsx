@@ -81,7 +81,7 @@ it("renders voice status and mic states, and releases the mic outside English", 
     recording: true,
   };
   rerender(<Page />);
-  expect(screen.getByText("Listening… speak one word")).toHaveAttribute(
+  expect(screen.getByText("Listening… (one word per search)")).toHaveAttribute(
     "role",
     "status",
   );
