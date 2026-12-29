@@ -1,33 +1,30 @@
 @import "tailwindcss";
 
 @theme {
-  /* Colors - these become available as bg-*, text-*, border-* utilities */
   --color-primary: #39424e;
+  --color-surface: #2f3742;
+  --color-ink: #2b323c;
+  --color-fg-2: rgba(255, 255, 255, 0.8);
+  --color-fg-3: rgba(255, 255, 255, 0.64);
+  --color-hairline: rgba(255, 255, 255, 0.14);
+  --shadow-pill:
+    0 24px 60px -28px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --breakpoint-rail: 861px;
+}
 
-  /* Font families - these become available as font-* utilities */
-  --font-sans: "Didact Gothic", sans-serif;
+@theme inline {
+  --font-sans:
+    var(--font-didact-gothic), "Didact Gothic", "Trebuchet MS", system-ui,
+    sans-serif;
   --font-mono:
-    "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, monospace;
+    var(--font-source-code-pro), "Source Code Pro", ui-monospace,
+    SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* Match native form controls, scrollbars and overscroll to the dark theme. */
 :root {
   color-scheme: dark;
-}
-
-body {
-  background-color: #39424e;
-  font-family: var(--font-sans);
-}
-
-/* Skip layout/paint for off-screen result rows. The list stays in the DOM
-   (links, focus, screen readers and find-in-page keep working); browsers that
-   don't support this simply render every row. Rows are 84px tall including
-   p-4, so 52px is the content-box estimate; `auto` remembers the real height
-   after a row has been rendered once. */
-.result-row {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 52px;
 }
 
 /* Respect users who ask the OS to reduce motion. */

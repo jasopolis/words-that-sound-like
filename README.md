@@ -14,8 +14,11 @@ the spirit of ALINE (Kondrak 2002) and PanPhon:
   get a small fixed penalty, and a category left unmarked in the query is
   treated as unspecified rather than mismatched.
 - A schwa can stand in for any unstressed vowel.
-- Ranking is purely phonetic: rare and common words compete on sound alone,
-  ties break alphabetically, and results render progressively with no cap.
+- Ranking is purely phonetic: rare and common words compete on sound alone and
+  ties break alphabetically. Results are grouped by similarity band (identical,
+  very close, close, looser) and revealed progressively. Only the first 1,000
+  matches are rendered; totals at that cutoff are lower bounds (`1000+`, with
+  a per-band `N+` where the cutoff falls).
 
 The tokenizer handles IPA as found in
 [ipa-dict](https://github.com/open-dict-data/ipa-dict) across languages:

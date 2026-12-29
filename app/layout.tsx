@@ -1,11 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Didact_Gothic } from "next/font/google";
+import { Didact_Gothic, Source_Code_Pro } from "next/font/google";
 import "./globals.css";
 
 const didactGothic = Didact_Gothic({
   weight: "400",
   subsets: ["latin"],
   variable: "--font-didact-gothic",
+});
+
+const sourceCodePro = Source_Code_Pro({
+  weight: "400",
+  subsets: ["latin"],
+  variable: "--font-source-code-pro",
 });
 
 export const metadata: Metadata = {
@@ -26,7 +32,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${didactGothic.variable} antialiased`}>{children}</body>
+      <body
+        className={`${didactGothic.variable} ${sourceCodePro.variable} bg-primary font-sans text-white antialiased selection:bg-white/90 selection:text-ink`}
+      >
+        {children}
+      </body>
     </html>
   );
 }
