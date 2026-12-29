@@ -78,9 +78,12 @@ function pickMimeType(): string | undefined {
  * Records one spoken word and transcribes it to IPA with the local CTC model
  * (wasm engine in a worker, weights cached after the first use).
  *
- * On first use `start()` downloads the model and begins
- * recording as soon as it is ready. If the model is already loaded it records
- * immediately.
+ * On first use `start()` downloads the model (~10 MB) while the microphone
+ * is already open. Capture begins as soon as the mic stream exists -- the
+ * model loads in parallel, and only the transcription result waits for it.
+ * (Waiting for the model before starting the recorder used to silently drop
+ * whatever was spoken during the download, cutting off the first seconds of
+ * a recording.)
  */
 export function useSpeechToIpa(onResult: (ipa: string) => void) {
   const [status, setStatus] = useState<AsrStatus>("idle");
@@ -183,6 +186,9 @@ export function useSpeechToIpa(onResult: (ipa: string) => void) {
           audioCtxRef.current = ctx;
           if (ctx.state === "suspended") await ctx.resume();
           const decoded = await decodeAudio(ctx, await blob.arrayBuffer());
+          // The model load ran in parallel with recording; wait for it here
+          // so a slow download delays the result, not the captured audio.
+          await ensureWorker();
           const channels = Array.from(
             { length: decoded.numberOfChannels },
             (_, i) => decoded.getChannelData(i),
@@ -201,7 +207,7 @@ export function useSpeechToIpa(onResult: (ipa: string) => void) {
       setStatus("recording");
       stopTimerRef.current = setTimeout(stop, MAX_RECORDING_SECONDS * 1000);
     },
-    [stop, transcribe],
+    [stop, transcribe, ensureWorker],
   );
 
   const start = useCallback(async () => {
@@ -226,13 +232,20 @@ export function useSpeechToIpa(onResult: (ipa: string) => void) {
           noiseSuppression: true,
         },
       });
-      // Unlock audio output/decoding on iOS inside the gesture.
+      // Capture from the moment the mic opens. Speech spoken while the
+      // model is still downloading used to fall into the gap before
+      // recorder.start() and was lost, so recordings made right after the
+      // tap were missing their first seconds.
       const ctx = audioCtxRef.current ?? new AudioContext();
       audioCtxRef.current = ctx;
-      if (ctx.state === "suspended") await ctx.resume();
-      // Download (with progress) if needed; recording starts right after.
-      await ensureWorker();
+      // Unlock audio output/decoding on iOS inside the gesture, but do not
+      // let the resume round-trip delay capture; onstop resumes again
+      // before decoding if the context is still suspended.
+      void ctx.resume().catch(() => {});
       beginRecording(stream);
+      // Download the model in parallel with recording; onstop waits for it
+      // before transcribing, so only the result is delayed, never audio.
+      void ensureWorker().catch(() => {});
     } catch (err) {
       stream?.getTracks().forEach((t) => t.stop());
       console.error(err);
