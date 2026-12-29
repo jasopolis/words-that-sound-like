@@ -2,6 +2,8 @@
 // bands used by the grouped feed, count labels at the display cutoff, and the
 // visibility rules for Show more / Show all.
 
+import { EXACT_RESULT_LIMIT } from "./phonetic";
+
 export const BAND_ORDER = ["identical", "veryClose", "close", "looser"] as const;
 export type ScoreBand = (typeof BAND_ORDER)[number];
 export type ActiveBand = "all" | ScoreBand;
@@ -14,7 +16,8 @@ export type SearchResult = {
 
 // Only the first 1,000 results are ever rendered. Counts at the cutoff are
 // shown as lower bounds ("1000+", and "N+" for a band the cutoff lands in).
-export const DISPLAY_LIMIT = 1000;
+// Search keeps exact scores for this same cutoff and fuzzy scores beyond it.
+export const DISPLAY_LIMIT = EXACT_RESULT_LIMIT;
 export const ROW_STEP = 6;
 export const INITIAL_CLOSE_ROWS = 3;
 

@@ -266,6 +266,52 @@ describe("search", () => {
     `);
   });
 
+  it("fast search matches similarity() across stress, tone, length and diacritics", () => {
+    const ipas = [
+      "/ˈhɛloʊ/",
+      "/hɛˈloʊ/",
+      "/pʰa/",
+      "/pa/",
+      "/aː/",
+      "/a/",
+      "/a˥/",
+      "/a˧/",
+      "/t͡ʃa/",
+      "/tʃa/",
+      "/c\u0327a/",
+      "/ç a/",
+      "/aʊ̯/",
+      "/aʊ/",
+      "/ȸȸa/",
+      "/a/",
+    ];
+    const sample = prepareDictionary(
+      ipas.map((ipa, index) => ({ word: `w${index}`, ipas: [ipa] })),
+    );
+    for (const query of ipas) {
+      const queryTokens = tokenize(query);
+      const expected = new Map(
+        sample.map((item) => {
+          let raw = -1;
+          let ipa = "";
+          for (let i = 0; i < item.tokens.length; i++) {
+            const s = similarity(queryTokens, item.tokens[i]);
+            if (s > raw) {
+              raw = s;
+              ipa = item.ipas[i];
+            }
+          }
+          return [item.word, { score: calibrateScore(raw), ipa }];
+        }),
+      );
+      const results = search(sample, [query], -1);
+      for (const result of results) {
+        expect(result).toMatchObject(expected.get(result.word)!);
+      }
+      expect(results).toHaveLength(sample.length);
+    }
+  });
+
   it("scores every pronunciation variant and shows the best one", () => {
     const results = search(dict, ["/ˌɛtəˈmɑɫədʒi/"]);
     const etymology = results.find((r) => r.word === "etymology");
@@ -282,5 +328,50 @@ describe("search", () => {
     const t0 = Date.now();
     for (const q of ["/ˈwɔtɝ/", "/naɪt/", "/ˈɑnoʊmɑdoʊpi/"]) search(big, [q]);
     expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
+  it("keeps exact scores for the first 1,000 and fuzzy scores past the cutoff", () => {
+    const base = loadFixture();
+    const entries = [];
+    for (let copy = 0; copy < 12; copy++) {
+      for (const item of base) {
+        entries.push({
+          word: `${item.word}@${copy}`,
+          ipas: item.ipas,
+          tokens: item.tokens,
+        });
+      }
+    }
+
+    const query = "/ˈwɔtɝ/";
+    const queryTokens = tokenize(query);
+    const exhaustiveExact: { word: string; ipa: string; score: number }[] = [];
+    for (const item of entries) {
+      let raw = -1;
+      let ipa = "";
+      for (let i = 0; i < item.tokens.length; i++) {
+        const s = similarity(queryTokens, item.tokens[i]);
+        if (s > raw) {
+          raw = s;
+          ipa = item.ipas[i];
+        }
+      }
+      if (raw > 30) {
+        exhaustiveExact.push({ word: item.word, ipa, score: calibrateScore(raw) });
+      }
+    }
+    exhaustiveExact.sort(
+      (a, b) =>
+        b.score - a.score || (a.word < b.word ? -1 : a.word > b.word ? 1 : 0),
+    );
+
+    const results = search(entries, [query]);
+    expect(results.length).toBeGreaterThan(1000);
+    expect(results.slice(0, 1000)).toEqual(exhaustiveExact.slice(0, 1000));
+
+    const exactByWord = new Map(exhaustiveExact.map((r) => [r.word, r.score]));
+    const tail = results.slice(1000);
+    expect(tail.every((r) => r.score <= results[999].score)).toBe(true);
+    expect(tail.some((r) => exactByWord.get(r.word) !== r.score)).toBe(true);
   });
 });

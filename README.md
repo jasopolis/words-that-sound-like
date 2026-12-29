@@ -23,6 +23,12 @@ Scoring uses a feature-weighted edit distance between IPA transcriptions, adapte
   very close, close, looser) and revealed progressively. Only the first 1,000
   matches are rendered; totals at that cutoff are lower bounds (`1000+`, with
   a per-band `N+` where the cutoff falls).
+- Searching is optimized for that display cutoff: the first 1,000 results keep
+  exact scores and ordering, while candidates that cannot enter the cutoff are
+  abandoned early by the cutoff-aware edit distance and fall back to a cheap
+  fuzzy score past the first 1,000. The results feed also mounts rows lazily in
+  viewport-sized chunks (smaller chunks on mobile) so Show all never dumps
+  thousands of nodes into the DOM at once.
 
 The tokenizer handles IPA as found in
 [ipa-dict](https://github.com/open-dict-data/ipa-dict) across languages:

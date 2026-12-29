@@ -315,6 +315,36 @@ it("shows 1000+ totals and N+ for a band truncated by the display cutoff", async
   expect(screen.getByRole("button", { name: "Show all (99+)" })).toBeTruthy();
 });
 
+it("mounts large Show all result lists in DOM chunks", async () => {
+  mockDictionary(
+    formatDictionary([
+      ["water", "/ˈwɔtɝ/"],
+      ...Array.from(
+        { length: 200 },
+        (_, index) =>
+          [`close${String(index).padStart(3, "0")}`, "/ˈwɔtɹ/"] as [
+            string,
+            string,
+          ],
+      ),
+    ]),
+  );
+  render(<Page />);
+  await waitForDictionaryReady();
+  await searchFor("water");
+
+  expect(await screen.findByText("201 matches")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show all (201)" }));
+  expect(screen.getByText("Showing 201 of 201")).toBeTruthy();
+  expect(screen.getAllByRole("link", { name: /^Open "/ })).toHaveLength(49);
+  expect(
+    screen.getByRole("button", { name: "Load more results" }),
+  ).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Load more results" }));
+  expect(screen.getAllByRole("link", { name: /^Open "/ })).toHaveLength(97);
+});
+
 it("switches dictionaries, hides voice search outside English, and syncs the URL", async () => {
   render(<Page />);
   await waitForDictionaryReady();
