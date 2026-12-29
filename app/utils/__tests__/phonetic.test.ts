@@ -1,117 +1,260 @@
+import { readFileSync } from "fs";
+import { join } from "path";
+
 import {
-  calculateSimilarity,
-  normalizeIPA,
-  phoneticDistance,
-  phoneticLevenshteinDistance,
+  prepareDictionary,
+  search,
+  similarity,
+  tokenize,
 } from "../phonetic";
+import { parseDictionaryLine, type DictionaryEntry } from "../dictionary";
 
-describe("phoneticDistance", () => {
-  it("should return 0 for identical phones", () => {
-    expect(phoneticDistance("p", "p")).toBe(0);
-    expect(phoneticDistance("a", "a")).toBe(0);
+const segs = (ipa: string) => tokenize(ipa).map((p) => p.seg);
+const sim = (a: string, b: string) => similarity(tokenize(a), tokenize(b));
+
+function loadFixture() {
+  const lines = readFileSync(
+    join(__dirname, "fixtures", "en_US-sample.txt"),
+    "utf8",
+  )
+    .split("\n")
+    .filter(Boolean);
+  return prepareDictionary(
+    lines
+      .map(parseDictionaryLine)
+      .filter((item): item is DictionaryEntry => Boolean(item)),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// tokenize: per-language spot checks (docs/issue-3-similarity-ranking.md §6.2)
+
+describe("tokenize", () => {
+  it("segments English with digraphs and puts stress on the nucleus", () => {
+    const phones = tokenize("/ˈhɛloʊ/");
+    expect(phones.map((p) => p.seg)).toEqual(["h", "ɛ", "l", "oʊ"]);
+    expect(phones[1].stress).toBe(1);
   });
 
-  it("should return 0.3 for phones in the same group", () => {
-    // Both are voiceless stops
-    expect(phoneticDistance("p", "t")).toBe(0.3);
-    // Both are high front vowels
-    expect(phoneticDistance("i", "ɪ")).toBe(0.3);
+  it("keeps contrastive vowel length (Arabic, Swedish, Finnish)", () => {
+    expect(sim("/aːb/", "/ab/")).toBe(95);
+    expect(sim("/aːb/", "/aːb/")).toBe(100);
   });
 
-  it("should return 0.6 for related phones", () => {
-    // p is voiceless stop, b is voiced stop (related pair)
-    expect(phoneticDistance("p", "b")).toBe(0.6);
-    // f is voiceless fricative, v is voiced fricative (related pair)
-    expect(phoneticDistance("f", "v")).toBe(0.6);
+  it("reads ASCII ':' as length (Cantonese/Isan files)", () => {
+    expect(sim("/a:b/", "/aːb/")).toBe(100);
+    expect(sim("/a:b/", "/ab/")).toBe(95);
   });
 
-  it("should return 1.0 for unrelated phones", () => {
-    // p (stop) and a (vowel) are unrelated
-    expect(phoneticDistance("p", "a")).toBe(1.0);
+  it("collects tone letters instead of junk tokens (Chinese, Vietnamese)", () => {
+    expect(tokenize("/i˥˥/")).toHaveLength(1);
+    expect(tokenize("/i˥˥/")[0].tone).toBe("55");
+    // interior spaces in multi-character entries are separators, not phones
+    expect(tokenize("/i˥˩ pu˧˥/").map((p) => p.seg)).toEqual(["i", "p", "u"]);
+    expect(sim("/a˥/", "/a˧/")).toBeLessThan(100); // tone contrast survives
+  });
+
+  it("treats unmarked tone/stress in one input as unspecified", () => {
+    expect(sim("/a˥/", "/a/")).toBe(100);
+    expect(sim("lʌv", "/ˈlʌv/")).toBe(100);
+    expect(sim("/ˈlʌv/", "/ˌlʌv/")).toBeLessThan(100);
+  });
+
+  it("resolves tie bars (Korean affricates)", () => {
+    expect(segs("/t͡ʃa/")).toEqual(["tʃ", "a"]);
+  });
+
+  it("attaches combining diacritics (German diphthongs, French nasals)", () => {
+    expect(segs("/ˈtaʊ̯zn̩t/")).toEqual(["t", "aʊ", "z", "n", "t"]);
+    expect(segs("/afasɔ̃/")).toEqual(["a", "f", "a", "s", "ɔ"]);
+    expect(segs("/a\u0334/")).toEqual(["a"]); // stray diacritic skipped
+  });
+
+  it("normalizes precomposed and decomposed diacritics alike", () => {
+    expect(tokenize("/põ/")).toEqual(tokenize("/po\u0303/"));
+    expect(sim("/põ/", "/po/")).toBe(95);
+    expect(tokenize("/ă/")).toEqual(tokenize("/a\u0306/"));
+    expect(tokenize("/c\u0327/")).toEqual(tokenize("/ç/"));
+  });
+
+  it("attaches modifier and tone diacritics", () => {
+    expect(sim("/kʰa/", "/ka/")).toBe(95);
+    expect(tokenize("/á/")[0].tone).toBe("4");
+    expect(sim("/a˦/", "/á/")).toBe(100);
+  });
+
+  it("skips Swedish pitch accents and syllable dots", () => {
+    expect(segs("/²ˈɑːɪnkˈɔmːst/")).toEqual(["ɑ", "ɪ", "n", "k", "ɔ", "m", "s", "t"]);
+  });
+
+  it("munches Japanese/Korean affricate digraphs", () => {
+    const phones = tokenize("/tɕoɴmage/");
+    expect(phones[0].seg).toBe("tɕ");
+    expect(phones).toHaveLength(7);
+  });
+
+  it("falls back to single characters for unknown symbols", () => {
+    expect(segs("/ȸȸa/")).toEqual(["ȸ", "ȸ", "a"]);
+    expect(sim("/ȸa/", "/a/")).toBeLessThan(100); // still scores, never crashes
   });
 });
 
-describe("normalizeIPA", () => {
-  it("should remove IPA delimiters and stress marks", () => {
-    expect(normalizeIPA("/ˈhɛloʊ/")).toEqual(["h", "ɛ", "l", "oʊ"]);
-    expect(normalizeIPA("[ˈhɛloʊ]")).toEqual(["h", "ɛ", "l", "oʊ"]);
+// ---------------------------------------------------------------------------
+// similarity: cost behavior
+
+describe("similarity", () => {
+  it("returns 100 for identical input and empty input", () => {
+    expect(sim("/ˈhɛloʊ/", "/ˈhɛloʊ/")).toBe(100);
+    expect(sim("", "")).toBe(100);
   });
 
-  it("should handle two-character phones correctly", () => {
-    expect(normalizeIPA("aɪ")).toEqual(["aɪ"]);
-    expect(normalizeIPA("tʃ")).toEqual(["tʃ"]);
-    expect(normalizeIPA("dʒ")).toEqual(["dʒ"]);
+  it("charges less for near misses than unrelated phones", () => {
+    expect(sim("pa", "ba")).toBeGreaterThan(90); // voicing only (ALINE: voice 5/90)
+    expect(sim("ta", "sa")).toBeGreaterThan(85); // manner, one step
+    expect(sim("pa", "ki")).toBeLessThan(70); // everything differs
+    expect(sim("i", "ɪ")).toBeGreaterThan(80); // vowel height only
+    expect(sim("oʊ", "ə")).toBeGreaterThan(60); // schwa reduction
   });
 
-  it("should handle mixed single and two-character phones", () => {
-    expect(normalizeIPA("haɪ")).toEqual(["h", "aɪ"]);
-    expect(normalizeIPA("tʃaɪ")).toEqual(["tʃ", "aɪ"]);
+  it("charges vowel-consonant substitutions more than any within-class pair", () => {
+    expect(sim("pa", "aa")).toBeLessThan(sim("pa", "ta"));
   });
 
-  it("should convert to lowercase", () => {
-    expect(normalizeIPA("HELLO")).toEqual(["h", "e", "l", "l", "o"]);
+  it("lets schwa stand in for unstressed vowels, not stressed ones", () => {
+    expect(sim("/ə/", "/i/")).toBe(65);
+    expect(sim("/ə/", "/ˈi/")).toBe(55);
   });
 
-  it("should handle empty strings", () => {
-    expect(normalizeIPA("")).toEqual([]);
-    expect(normalizeIPA("   ")).toEqual([]);
-  });
-});
-
-describe("phoneticLevenshteinDistance", () => {
-  it("should return 0 for identical sequences", () => {
-    expect(phoneticLevenshteinDistance(["p", "a"], ["p", "a"])).toBe(0);
-  });
-
-  it("should calculate distance for different sequences", () => {
-    expect(phoneticLevenshteinDistance(["p"], ["b"])).toBe(0.6);
-    expect(phoneticLevenshteinDistance(["p", "a"], ["b", "a"])).toBe(0.6);
-  });
-
-  it("should handle insertion", () => {
-    expect(phoneticLevenshteinDistance(["p"], ["p", "a"])).toBe(1);
-  });
-
-  it("should handle deletion", () => {
-    expect(phoneticLevenshteinDistance(["p", "a"], ["p"])).toBe(1);
-  });
-
-  it("should handle empty sequences", () => {
-    expect(phoneticLevenshteinDistance([], [])).toBe(0);
-    expect(phoneticLevenshteinDistance(["p"], [])).toBe(1);
-    expect(phoneticLevenshteinDistance([], ["p"])).toBe(1);
+  it("scores sequences longer than the reusable DP buffers", () => {
+    expect(sim("a".repeat(40), "a".repeat(40))).toBe(100);
   });
 });
 
-describe("calculateSimilarity", () => {
-  it("should return 100 for identical IPA strings", () => {
-    expect(calculateSimilarity("pa", "pa")).toBe(100);
-    expect(calculateSimilarity("/ˈhɛloʊ/", "/ˈhɛloʊ/")).toBe(100);
+// ---------------------------------------------------------------------------
+// search: issue #3 regression, discovery guardrail, ranking guardrails
+
+describe("search", () => {
+  const dict = loadFixture();
+
+  it("ranks onomatopoeia above angotti for the issue #3 query", () => {
+    const results = search(dict, ["/ˈɑnoʊmɑdoʊpi/"]);
+    const rank = (word: string) => results.findIndex((r) => r.word === word);
+    expect(rank("onomatopeia")).toBeGreaterThan(-1);
+    expect(rank("angotti")).toBeGreaterThan(-1);
+    expect(rank("onomatopeia")).toBeLessThan(rank("angotti"));
+    expect(results[rank("onomatopeia")].score).toBeGreaterThan(70);
   });
 
-  it("should return 100 for empty strings", () => {
-    expect(calculateSimilarity("", "")).toBe(100);
+  it("keeps genuinely similar rare words visible (discovery guardrail)", () => {
+    const top10 = search(dict, ["/ˈɑnoʊmɑdoʊpi/"])
+      .slice(0, 10)
+      .map((r) => r.word);
+    expect(top10).toContain("nobatoshi");
+    expect(top10).toContain("azzopardi");
   });
 
-  it("should calculate similarity for similar sounds", () => {
-    // p and b are related (0.6 distance), so similarity should be high
-    const result = calculateSimilarity("pa", "ba");
-    expect(result).toBeGreaterThan(50);
+  it("returns the query word itself at 100 when present", () => {
+    const results = search(dict, ["/naɪt/"]);
+    expect(results[0].word).toBe("knight");
+    expect(results[0].score).toBe(100);
   });
 
-  it("should handle IPA notation with delimiters", () => {
-    const result = calculateSimilarity("/ˈhɛloʊ/", "/ˈhɛloʊ/");
-    expect(result).toBe(100);
+  it("finds homophones and close neighbors for /naɪt/ with precision@10 >= 0.8", () => {
+    const neighbors = new Set([
+      "knight", "night", "nite", "might", "mite", "bite", "cite", "light",
+      "rite", "write", "sight", "fight", "height", "tight", "white", "byte",
+      "bight", "knipe", "knight's", "knights", "night's", "nights", "nights'",
+    ]);
+    const top10 = search(dict, ["/naɪt/"]).slice(0, 10).map((r) => r.word);
+    const hits = top10.filter((w) => neighbors.has(w)).length;
+    expect(hits / top10.length).toBeGreaterThanOrEqual(0.8);
   });
 
-  it("should return lower similarity for very different sounds", () => {
-    const result = calculateSimilarity("pa", "ki");
-    expect(result).toBeLessThan(100);
+  it("sorts by descending score with a deterministic tie-break", () => {
+    for (const q of ["/ˈwɔtɝ/", "/naɪt/", "/lʌv/", "/ˈɑnoʊmɑdoʊpi/"]) {
+      const results = search(dict, [q]);
+      for (let i = 1; i < results.length; i++) {
+        const [a, b] = [results[i - 1], results[i]];
+        if (a.score === b.score) expect(a.word < b.word).toBe(true);
+        else expect(a.score).toBeGreaterThan(b.score);
+      }
+    }
   });
 
-  it("should handle different length sequences", () => {
-    const result = calculateSimilarity("pa", "pat");
-    expect(result).toBeLessThan(100);
-    expect(result).toBeGreaterThan(0);
+  it("matches the recorded top-20 for representative queries", () => {
+    expect(
+      search(dict, ["/ˈwɔtɝ/"])
+        .slice(0, 20)
+        .map((r) => r.word),
+    ).toMatchInlineSnapshot(`
+      [
+        "water",
+        "wasser",
+        "walker",
+        "wascher",
+        "lawter",
+        "raucher",
+        "rosser",
+        "rother",
+        "vawter",
+        "reuter",
+        "roscher",
+        "daughter",
+        "whopper",
+        "wachter",
+        "walter",
+        "water's",
+        "watery",
+        "walker's",
+        "raucher's",
+        "reuter's",
+      ]
+    `);
+    expect(
+      search(dict, ["/ˈɑnoʊmɑdoʊpi/"])
+        .slice(0, 20)
+        .map((r) => r.word),
+    ).toMatchInlineSnapshot(`
+      [
+        "animosity",
+        "nobatoshi",
+        "onomatopeia",
+        "anemometer",
+        "etymology",
+        "azzopardi",
+        "tomasetti",
+        "commodity",
+        "giovannoni",
+        "monogamy",
+        "anonymity",
+        "accomando",
+        "armagost",
+        "unabashedly",
+        "accompany",
+        "accusatory",
+        "onomastic",
+        "romagnoli",
+        "accommodated",
+        "accommodating",
+      ]
+    `);
+  });
+
+  it("scores every pronunciation variant and shows the best one", () => {
+    const results = search(dict, ["/ˌɛtəˈmɑɫədʒi/"]);
+    const etymology = results.find((r) => r.word === "etymology");
+    expect(etymology?.score).toBe(100);
+  });
+
+  it("considers every query IPA variant", () => {
+    expect(search(dict, ["/nɑt/", "/naɪt/"])[0].word).toBe("knight");
+  });
+
+  it("meets the latency budget on a 25k-entry dictionary", () => {
+    const big: typeof dict = [];
+    for (let i = 0; i < 100; i++) big.push(...dict);
+    const t0 = Date.now();
+    for (const q of ["/ˈwɔtɝ/", "/naɪt/", "/ˈɑnoʊmɑdoʊpi/"]) search(big, [q]);
+    expect(Date.now() - t0).toBeLessThan(3000);
   });
 });

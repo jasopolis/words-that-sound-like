@@ -12,6 +12,8 @@ const config = {
   testEnvironment: "jsdom",
   // Add more setup options before each test is run
   setupFilesAfterEnv: ["<rootDir>/jest.setup.js"],
+  // research/ is local-only tooling (gitignored); don't run its tests in CI
+  testPathIgnorePatterns: ["<rootDir>/node_modules/", "<rootDir>/research/"],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/$1",
   },
