@@ -13,7 +13,7 @@ the spirit of ALINE (Kondrak 2002) and PanPhon:
 - Suprasegmental and secondary distinctions (stress, tone, length, diacritics)
   get a small fixed penalty, and a category left unmarked in the query is
   treated as unspecified rather than mismatched.
-- Unstressed schwa can stand in for any unstressed vowel.
+- A schwa can stand in for any unstressed vowel.
 - Ranking is purely phonetic: rare and common words compete on sound alone,
   ties break alphabetically, and results render progressively with no cap.
 

@@ -118,7 +118,7 @@ function baseCost(a: string, b: string): number {
     cost =
       (3 * Math.abs(va[0] - vb[0]) +
         2 * Math.abs(va[1] - vb[1]) +
-        2 * Math.abs((va[2] ?? 0) - (vb[2] ?? 0)) +
+        2 * Math.abs(va[2] - vb[2]) +
         Math.abs((va[3] ?? 0) - (vb[3] ?? 0)) +
         2 * Math.abs((va[4] ?? 0) - (vb[4] ?? 0)) +
         Math.abs(gh1 - gh2) +
@@ -179,48 +179,43 @@ const SEC = {
   apical: 1 << 19,
 } as const;
 
-// Modifier letters attach to the preceding phone (pʰ, dˤ, ...).
-const MODIFIERS: Record<string, number> = {
+// Modifier letters and combining marks attach to the preceding phone
+// (pʰ, dˤ, aʊ̯, n̩, ɔ̃, ...).
+const DIACRITICS: Record<string, number> = {
   "ʰ": SEC.aspirated, "ʼ": SEC.ejective, "ʷ": SEC.labialized,
   "ᵝ": SEC.labialized, "ʲ": SEC.palatalized, "ˠ": SEC.velarized,
-  "ˤ": SEC.pharyngealized,
-};
-
-// Combining marks attach to the preceding phone (aʊ̯, n̩, ɔ̃, ...).
-const COMBINING: Record<string, number> = {
+  "ˤ": SEC.pharyngealized, "ʱ": SEC.aspirated,
   "̃": SEC.nasalized, "̩": SEC.syllabic, "̯": SEC.nonsyllabic,
-  "̞": SEC.lowered, "̝": SEC.raised, "̠": SEC.retracted,
-  "̚": SEC.unreleased, "͈": SEC.tense, "̈": SEC.centralized,
-  "̥": SEC.voiceless, "̊": SEC.voiceless, "̬": SEC.voiced,
-  "̆": SEC.short, "̧": SEC.palatalized, "̪": SEC.dental, "̺": SEC.apical,
+  "̍": SEC.syllabic, "̞": SEC.lowered, "̝": SEC.raised,
+  "̠": SEC.retracted, "̚": SEC.unreleased, "͈": SEC.tense,
+  "̈": SEC.centralized, "̥": SEC.voiceless, "̊": SEC.voiceless,
+  "̬": SEC.voiced, "̆": SEC.short, "̧": SEC.palatalized,
+  "̪": SEC.dental, "̺": SEC.apical, "̹": SEC.labialized,
 };
 
 // Tone letters and tone diacritics collect into the preceding phone's tone.
-const TONE_LETTERS: Record<string, string> = {
+const TONE_MARKS: Record<string, string> = {
   "˥": "5", "˦": "4", "˧": "3", "˨": "2", "˩": "1", "ˀ": "ˀ",
-};
-const TONE_DIACRITICS: Record<string, string> = {
   "̋": "5", "́": "4", "̄": "3", "̀": "2", "̏": "1",
   "̌": "24", "̂": "42", "̑": "242",
 };
 
 const bitCount = (n: number) => {
   let c = 0;
-  while (n) {
-    n &= n - 1;
-    c++;
-  }
+  for (; n; n &= n - 1) c++;
   return c;
 };
 
 export function tokenize(ipa: string): Phone[] {
   const phones: Phone[] = [];
   let pendingStress: 0 | 1 | 2 = 0; // attaches to the next vowel (the nucleus)
-  // Tie bars (t͡ʃ) only join two base characters into one segment; dropping
-  // them lets the digraph munch below see "tʃ" directly.
-  const chars = [...ipa.normalize("NFC").toLowerCase()].filter(
-    (c) => c !== "͡" && c !== "͜",
-  );
+  // NFD exposes precomposed diacritics as combining marks; ç is an IPA base
+  // letter, so re-compose it after decomposition. Tie bars (t͡ʃ) only join
+  // two base characters into one segment; dropping them lets the digraph
+  // munch below see "tʃ" directly.
+  const chars = [
+    ...ipa.normalize("NFD").toLowerCase().replaceAll("c\u0327", "ç"),
+  ].filter((c) => c !== "͡" && c !== "͜");
   const last = () => phones[phones.length - 1];
 
   for (let i = 0; i < chars.length; i++) {
@@ -234,20 +229,12 @@ export function tokenize(ipa: string): Phone[] {
       if (last()) last().long = true; // ":" is Cantonese/Isan for ː
       continue;
     }
-    if (TONE_LETTERS[c]) {
-      if (last()) last().tone += TONE_LETTERS[c];
+    if (TONE_MARKS[c]) {
+      if (last()) last().tone += TONE_MARKS[c];
       continue;
     }
-    if (MODIFIERS[c]) {
-      if (last()) last().sec |= MODIFIERS[c];
-      continue;
-    }
-    if (TONE_DIACRITICS[c]) {
-      if (last()) last().tone += TONE_DIACRITICS[c];
-      continue;
-    }
-    if (COMBINING[c]) {
-      if (last()) last().sec |= COMBINING[c];
+    if (DIACRITICS[c]) {
+      if (last()) last().sec |= DIACRITICS[c];
       continue;
     }
     if (/[\u0300-\u036F\u02B0-\u02FF]/.test(c)) continue; // stray diacritic
@@ -293,12 +280,10 @@ function substitutionCost(a: Phone, b: Phone, stressMatters: boolean, toneMatter
   let cost = baseCost(a.seg, b.seg);
   const bothVowels = isVowel(a.seg) && isVowel(b.seg);
 
-  // Unstressed schwa can stand in for any unstressed vowel (vowel reduction;
-  // the most frequent alignment in ipa-dict pronunciation variants).
-  if ((a.seg === "ə" || b.seg === "ə") && bothVowels) {
-    if ((a.seg === "ə" && b.stress === 0) || (b.seg === "ə" && a.stress === 0))
-      cost = Math.min(cost, 0.35);
-  }
+  // A schwa can stand in for any unstressed vowel (vowel reduction; the most
+  // frequent alignment in ipa-dict pronunciation variants).
+  if (bothVowels && ((a.seg === "ə" && !b.stress) || (b.seg === "ə" && !a.stress)))
+    cost = Math.min(cost, 0.35);
   if (stressMatters && bothVowels && a.stress !== b.stress) cost += SOFT;
   if (toneMatters && a.tone !== b.tone) cost += SOFT;
   if (a.long !== b.long) cost += SOFT;
@@ -359,13 +344,13 @@ export function search(entries: PreparedEntry[], queryIpas: string[], minScore =
   const results: ScoredEntry[] = [];
   for (const item of entries) {
     let score = -1;
-    let ipa = item.ipas[0] ?? "";
+    let ipa = "";
     for (const q of queries) {
       for (let i = 0; i < item.tokens.length; i++) {
         const s = similarity(q, item.tokens[i]);
         if (s > score) {
           score = s;
-          ipa = item.ipas[i] ?? ipa;
+          ipa = item.ipas[i];
         }
       }
     }

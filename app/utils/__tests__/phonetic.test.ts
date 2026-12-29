@@ -67,6 +67,20 @@ describe("tokenize", () => {
   it("attaches combining diacritics (German diphthongs, French nasals)", () => {
     expect(segs("/ˈtaʊ̯zn̩t/")).toEqual(["t", "aʊ", "z", "n", "t"]);
     expect(segs("/afasɔ̃/")).toEqual(["a", "f", "a", "s", "ɔ"]);
+    expect(segs("/a\u0334/")).toEqual(["a"]); // stray diacritic skipped
+  });
+
+  it("normalizes precomposed and decomposed diacritics alike", () => {
+    expect(tokenize("/põ/")).toEqual(tokenize("/po\u0303/"));
+    expect(sim("/põ/", "/po/")).toBe(95);
+    expect(tokenize("/ă/")).toEqual(tokenize("/a\u0306/"));
+    expect(tokenize("/c\u0327/")).toEqual(tokenize("/ç/"));
+  });
+
+  it("attaches modifier and tone diacritics", () => {
+    expect(sim("/kʰa/", "/ka/")).toBe(95);
+    expect(tokenize("/á/")[0].tone).toBe("4");
+    expect(sim("/a˦/", "/á/")).toBe(100);
   });
 
   it("skips Swedish pitch accents and syllable dots", () => {
@@ -104,6 +118,15 @@ describe("similarity", () => {
 
   it("charges vowel-consonant substitutions more than any within-class pair", () => {
     expect(sim("pa", "aa")).toBeLessThan(sim("pa", "ta"));
+  });
+
+  it("lets schwa stand in for unstressed vowels, not stressed ones", () => {
+    expect(sim("/ə/", "/i/")).toBe(65);
+    expect(sim("/ə/", "/ˈi/")).toBe(55);
+  });
+
+  it("scores sequences longer than the reusable DP buffers", () => {
+    expect(sim("a".repeat(40), "a".repeat(40))).toBe(100);
   });
 });
 
@@ -160,63 +183,71 @@ describe("search", () => {
 
   it("matches the recorded top-20 for representative queries", () => {
     expect(
-  search(dict, ["/ˈwɔtɝ/"]).slice(0, 20).map((r) => r.word)
-).toMatchInlineSnapshot(`
-[
-  "water",
-  "wasser",
-  "walker",
-  "wascher",
-  "lawter",
-  "raucher",
-  "rosser",
-  "rother",
-  "vawter",
-  "reuter",
-  "roscher",
-  "daughter",
-  "whopper",
-  "wachter",
-  "walter",
-  "water's",
-  "watery",
-  "walker's",
-  "raucher's",
-  "reuter's",
-]
-`);
+      search(dict, ["/ˈwɔtɝ/"])
+        .slice(0, 20)
+        .map((r) => r.word),
+    ).toMatchInlineSnapshot(`
+      [
+        "water",
+        "wasser",
+        "walker",
+        "wascher",
+        "lawter",
+        "raucher",
+        "rosser",
+        "rother",
+        "vawter",
+        "reuter",
+        "roscher",
+        "daughter",
+        "whopper",
+        "wachter",
+        "walter",
+        "water's",
+        "watery",
+        "walker's",
+        "raucher's",
+        "reuter's",
+      ]
+    `);
     expect(
-  search(dict, ["/ˈɑnoʊmɑdoʊpi/"]).slice(0, 20).map((r) => r.word)
-).toMatchInlineSnapshot(`
-[
-  "animosity",
-  "nobatoshi",
-  "onomatopeia",
-  "anemometer",
-  "etymology",
-  "azzopardi",
-  "tomasetti",
-  "commodity",
-  "giovannoni",
-  "monogamy",
-  "anonymity",
-  "accomando",
-  "armagost",
-  "unabashedly",
-  "accompany",
-  "accusatory",
-  "onomastic",
-  "romagnoli",
-  "accommodated",
-  "accommodating",
-]
-`);
+      search(dict, ["/ˈɑnoʊmɑdoʊpi/"])
+        .slice(0, 20)
+        .map((r) => r.word),
+    ).toMatchInlineSnapshot(`
+      [
+        "animosity",
+        "nobatoshi",
+        "onomatopeia",
+        "anemometer",
+        "etymology",
+        "azzopardi",
+        "tomasetti",
+        "commodity",
+        "giovannoni",
+        "monogamy",
+        "anonymity",
+        "accomando",
+        "armagost",
+        "unabashedly",
+        "accompany",
+        "accusatory",
+        "onomastic",
+        "romagnoli",
+        "accommodated",
+        "accommodating",
+      ]
+    `);
   });
 
   it("scores every pronunciation variant and shows the best one", () => {
     const results = search(dict, ["/ˌɛtəˈmɑɫədʒi/"]);
     const etymology = results.find((r) => r.word === "etymology");
     expect(etymology?.score).toBe(100);
+  });
+
+  it("considers every query IPA variant", () => {
+    expect(search(dict, ["/nɑt/", "/naɪt/"])[0].word).toBe("knight");
   });
 
   it("meets the latency budget on a 25k-entry dictionary", () => {
