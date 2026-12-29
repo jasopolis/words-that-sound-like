@@ -11,6 +11,7 @@ import {
 } from "react";
 import { FeedbackMessages } from "./components/feedback-messages";
 import { Hero } from "./components/hero";
+import { HeroBackground } from "./components/hero-background";
 import { Spinner } from "./components/icons";
 import { LanguageSelect } from "./components/language-select";
 import { ResultsFeed } from "./components/results-feed";
@@ -19,11 +20,7 @@ import {
   SearchPill,
   type SearchPillCoreProps,
 } from "./components/search-pill";
-import {
-  BackgroundGlyphs,
-  SiteFooter,
-  SiteHeader,
-} from "./components/site-chrome";
+import { SiteFooter, SiteHeader } from "./components/site-chrome";
 import {
   ASR_LANGUAGES,
   DEFAULT_LANGUAGE,
@@ -374,7 +371,7 @@ function PhoneticWordFinderContent() {
 
   return (
     <div className="relative flex min-h-dvh flex-col">
-      {!showResults && <BackgroundGlyphs />}
+      {!showResults && <HeroBackground />}
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2.5 focus:text-[15px] focus:text-ink focus:outline-2 focus:outline-offset-2 focus:outline-white"

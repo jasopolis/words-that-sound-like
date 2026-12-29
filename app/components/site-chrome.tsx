@@ -7,22 +7,6 @@ const IPA_DICT_URL = "https://github.com/open-dict-data/ipa-dict";
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
-export function BackgroundGlyphs() {
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 select-none overflow-hidden"
-    >
-      <span className="absolute right-[3vw] top-[7vh] -rotate-[9deg] font-sans text-[clamp(220px,30vw,460px)] leading-none text-white opacity-[0.04] max-sm:-right-[70px] max-sm:top-[30px] max-sm:text-[230px]">
-        ə
-      </span>
-      <span className="absolute bottom-[-7vh] right-[27vw] rotate-[7deg] font-sans text-[clamp(160px,19vw,300px)] leading-none text-white opacity-[0.028] max-sm:hidden">
-        ʃ
-      </span>
-    </div>
-  );
-}
-
 export function SiteHeader() {
   return (
     <header className="relative z-10">

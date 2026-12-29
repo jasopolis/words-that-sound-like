@@ -27,6 +27,138 @@
   color-scheme: dark;
 }
 
+/* Animated IPA glyph backdrop for the landing hero. It is decorative only:
+   hidden from assistive tech, inert to pointer input, and still under
+   reduced-motion preferences. */
+.hero-backdrop-field {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 7%,
+    #000 92%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 7%,
+    #000 92%,
+    transparent 100%
+  );
+}
+
+.hero-glyph-lane {
+  position: absolute;
+  inset-inline: 0;
+  line-height: 1;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 14%,
+    #000 86%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 14%,
+    #000 86%,
+    transparent 100%
+  );
+}
+
+.hero-glyph-lane--distant {
+  top: 12%;
+  font-family:
+    var(--font-didact-gothic), "Didact Gothic", "Trebuchet MS", system-ui,
+    sans-serif;
+  font-size: clamp(24px, 3.4vw, 52px);
+  color: rgb(255 255 255 / 0.045);
+  --drift-gap: clamp(44px, 6vw, 104px);
+  --drift-duration: 150s;
+}
+
+.hero-glyph-lane--giant {
+  top: 20%;
+  font-family:
+    var(--font-didact-gothic), "Didact Gothic", "Trebuchet MS", system-ui,
+    sans-serif;
+  font-size: clamp(152px, 21vw, 320px);
+  color: rgb(255 255 255 / 0.032);
+  --drift-gap: clamp(72px, 11vw, 200px);
+  --drift-duration: 185s;
+}
+
+.hero-glyph-lane--specks {
+  top: 67%;
+  font-family:
+    var(--font-source-code-pro), "Source Code Pro", ui-monospace,
+    SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: clamp(13px, 1.35vw, 19px);
+  color: rgb(255 255 255 / 0.08);
+  --drift-gap: clamp(48px, 6vw, 104px);
+  --drift-duration: 115s;
+}
+
+@media (min-width: 640px) {
+  .hero-glyph-lane--specks {
+    top: auto;
+    bottom: clamp(96px, 12vh, 150px);
+  }
+}
+
+.hero-glyph-track {
+  display: flex;
+  width: max-content;
+  animation: hero-glyph-drift var(--drift-duration, 150s) linear infinite;
+  will-change: transform;
+}
+
+.hero-glyph-sequence {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--drift-gap, 64px);
+  min-width: 105vw;
+  padding-inline: calc(var(--drift-gap, 64px) / 2);
+}
+
+.hero-glyph {
+  display: inline-block;
+  flex: none;
+}
+
+.hero-glyph::before {
+  content: attr(data-glyph);
+}
+
+.hero-glyph:nth-child(3n + 2) {
+  opacity: 0.7;
+}
+
+.hero-glyph:nth-child(4n + 3) {
+  opacity: 0.5;
+}
+
+@keyframes hero-glyph-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-glyph-track {
+    animation: none;
+    will-change: auto;
+  }
+}
+
 /* Respect users who ask the OS to reduce motion. */
 @media (prefers-reduced-motion: reduce) {
   *,
