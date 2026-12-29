@@ -62,7 +62,7 @@ it("renders the sound-map hero, voice note, privacy copy, and project links", as
   expect(screen.getByRole("searchbox").getAttribute("placeholder")).toBe(
     "Type a word or IPA…",
   );
-  expect(screen.getByText(/across 30 languages/)).toBeTruthy();
+  expect(screen.getByText(/A phonetic word finder/)).toBeTruthy();
   expect(screen.getByText(/Your recordings always stay on your device/)).toBeTruthy();
   expect(
     screen.getByRole("link", { name: "wtsl-feedback@jsliu.dev" }).getAttribute("href"),

@@ -1,8 +1,7 @@
 import {
   getLanguageExamples,
   getLanguageTag,
-  isIpaQuery,
-  LANGUAGES,
+  isIpaQuery
 } from "../languages";
 import { LanguageSelect } from "./language-select";
 import { SearchPill, type SearchPillCoreProps } from "./search-pill";
@@ -51,8 +50,7 @@ export function Hero({
         like<span className="text-white/45">...</span>
       </h1>
       <p className="mt-3.5 max-w-[33em] text-[16.5px] leading-[1.45] text-fg-2 sm:mt-[22px] sm:text-[clamp(17px,1.6vw,20px)]">
-        Find words that sound like a given word — across {LANGUAGES.length}{" "}
-        languages, ranked by how close they sound.
+        Looking for a fun nickname, that one word you heard but didn't know how to spell, or just learning a new language? Search by entering your closest-sounding word below to find that words sound like a given word, ranked by how close they sound.
       </p>
 
       <SearchPill id="hero-search" variant="hero" {...searchProps} />
