@@ -13,6 +13,11 @@ Scoring uses a feature-weighted edit distance between IPA transcriptions, adapte
   get a small fixed penalty, and a category left unmarked in the query is
   treated as unspecified rather than mismatched.
 - A schwa can stand in for any unstressed vowel.
+- The displayed percentage is calibrated to chance level: 0% means "sounds
+  unrelated" and 100% means identical. (The raw distance ratio puts an
+  unrelated word around 40%, which compressed useful matches into a narrow
+  84-100 band.) Ranking uses the raw score, so calibration only stretches
+  the scale.
 - Ranking is purely phonetic: rare and common words compete on sound alone and
   ties break alphabetically. Results are grouped by similarity band (identical,
   very close, close, looser) and revealed progressively. Only the first 1,000

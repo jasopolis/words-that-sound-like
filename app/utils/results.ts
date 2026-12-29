@@ -35,20 +35,20 @@ export const BAND_DEFINITIONS: Record<ScoreBand, BandDefinition> = {
   veryClose: {
     label: "Very close",
     shortLabel: "Very close",
-    rangeLabel: "85–99%",
-    matchLabel: "85–99% match",
+    rangeLabel: "75–99%",
+    matchLabel: "75–99% match",
   },
   close: {
     label: "Close",
     shortLabel: "Close",
-    rangeLabel: "70–84%",
-    matchLabel: "70–84% match",
+    rangeLabel: "50–74%",
+    matchLabel: "50–74% match",
   },
   looser: {
     label: "Looser matches",
     shortLabel: "Looser",
-    rangeLabel: "<70%",
-    matchLabel: "below 70% match",
+    rangeLabel: "below 50%",
+    matchLabel: "below 50% match",
   },
 };
 
@@ -63,10 +63,14 @@ export const DEFAULT_LIMITS: BandLimits = {
   looser: 0,
 };
 
+// Scores are chance-calibrated (0% = unrelated, 100% = identical; see
+// calibrateScore in phonetic.ts). The band edges are the calibrated
+// equivalents of the original raw-scale boundaries (raw 85 -> 75, raw 70 ->
+// 50), so the grouping keeps its original meaning in the new units.
 export function getScoreBand(similarity: number): ScoreBand {
   if (similarity === 100) return "identical";
-  if (similarity >= 85) return "veryClose";
-  if (similarity >= 70) return "close";
+  if (similarity >= 75) return "veryClose";
+  if (similarity >= 50) return "close";
   return "looser";
 }
 

@@ -137,6 +137,9 @@ function PhoneticWordFinderContent() {
           displayIpa = queryIpas.join(", ");
         }
 
+        // search() returns chance-calibrated scores (0% = sounds unrelated,
+        // 100% = identical); ranking and the relevance cutoff use the raw
+        // score inside search().
         const searchResults: SearchResult[] = search(
           dictionary,
           queryIpas,
