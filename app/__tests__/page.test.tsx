@@ -73,7 +73,9 @@ it("renders the sound-map hero, voice note, privacy copy, and project links", as
   );
   expect(screen.getByRole("link", { name: "See on GitHub" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "open-dict-data/ipa-dict" })).toBeTruthy();
-  expect(await screen.findByText("1 word")).toBeTruthy();
+  const dictionaryStatus = await screen.findByRole("status");
+  expect(dictionaryStatus).toHaveTextContent("1 word");
+  expect(dictionaryStatus).toHaveClass("hidden", "sm:inline");
 });
 
 it("runs a search from an example sound card", async () => {
@@ -237,7 +239,9 @@ it("reports a search submitted before the dictionary finishes loading", async ()
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Dictionary not loaded. Please wait.",
   );
-  expect(screen.getByText("Loading dictionary…")).toBeTruthy();
+  const dictionaryStatus = screen.getByRole("status");
+  expect(dictionaryStatus).toHaveTextContent("Loading dictionary…");
+  expect(dictionaryStatus).toHaveClass("hidden", "sm:inline");
 });
 
 it("falls back to six looser rows for an IPA query with no closer matches", async () => {

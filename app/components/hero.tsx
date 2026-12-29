@@ -77,7 +77,9 @@ export function Hero({
             <span aria-hidden="true" className="hidden sm:inline">
               ·{" "}
             </span>
-            <span role="status">{dictionaryLabel}</span>
+            <span role="status" className="hidden sm:inline">
+              {dictionaryLabel}
+            </span>
           </span>
         )}
       </div>
