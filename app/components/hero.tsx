@@ -49,8 +49,8 @@ export function Hero({
         Words that sound <br className="hidden sm:inline" />
         like<span className="text-white/45">...</span>
       </h1>
-      <p className="mt-3.5 max-w-[33em] text-[16.5px] leading-[1.45] text-fg-2 sm:mt-[22px] sm:text-[clamp(17px,1.6vw,20px)]">
-        Looking for a fun nickname, that one word you heard but didn't know how to spell, or just learning a new language? Search by entering your closest-sounding word below to find that words sound like a given word, ranked by how close they sound.
+      <p className="mt-3.5 max-w-[33em] text-[14px] leading-[1.45] text-fg-2 sm:mt-[18px] sm:text-[clamp(14px,1.6vw,18px)]">
+        Looking for a fun nickname, that one word you heard but didn't know how to spell, or just learning a new language? Try your closest-sounding word below!
       </p>
 
       <SearchPill id="hero-search" variant="hero" {...searchProps} />
