@@ -30,10 +30,10 @@ describe("getScoreBand", () => {
   it.each([
     [100, "identical"],
     [99, "veryClose"],
-    [85, "veryClose"],
-    [84, "close"],
-    [70, "close"],
-    [69, "looser"],
+    [75, "veryClose"],
+    [74, "close"],
+    [50, "close"],
+    [49, "looser"],
     [0, "looser"],
   ] as const)("maps %i to %s", (score, band) => {
     expect(getScoreBand(score)).toBe(band);
@@ -61,7 +61,7 @@ describe("formatTotalCount", () => {
 describe("categorizeResults", () => {
   it("groups results into ordered bands with exact counts", () => {
     const categorized = categorizeResults(
-      makeResults([100, 100, 99, 85, 84, 70, 69, 31]),
+      makeResults([100, 100, 99, 75, 74, 50, 49, 31]),
     );
 
     expect(categorized.groups.map((group) => group.band)).toEqual(BAND_ORDER);
@@ -83,12 +83,12 @@ describe("categorizeResults", () => {
   });
 
   it("keeps exact band counts at 999 and cuts off at 1000", () => {
-    const at999 = categorizeResults(makeResults(Array(999).fill(80)));
+    const at999 = categorizeResults(makeResults(Array(999).fill(60)));
     expect(at999.totalLabel).toBe("999");
     expect(at999.groups[2].items).toHaveLength(999);
     expect(at999.groups[2].countLabel).toBe("999");
 
-    const at1000 = categorizeResults(makeResults(Array(1000).fill(80)));
+    const at1000 = categorizeResults(makeResults(Array(1000).fill(60)));
     expect(at1000.totalLabel).toBe("1000+");
     expect(at1000.groups[2].items).toHaveLength(1000);
     expect(at1000.groups[2].countLabel).toBe("1000");
@@ -97,8 +97,8 @@ describe("categorizeResults", () => {
   it("caps displayed items at 1000 and marks the truncated band with N+", () => {
     const results = makeResults([
       100,
-      ...Array(900).fill(78),
-      ...Array(100).fill(57),
+      ...Array(900).fill(60),
+      ...Array(100).fill(40),
     ]);
     const categorized = categorizeResults(results);
 
@@ -119,7 +119,7 @@ describe("categorizeResults", () => {
   });
 
   it("does not hide a truncated band's existence when no items fit", () => {
-    const categorized = categorizeResults(makeResults([80, 80, 80, 50, 50]), 3);
+    const categorized = categorizeResults(makeResults([60, 60, 60, 40, 40]), 3);
     expect(categorized.totalLabel).toBe("3+");
     expect(categorized.groups[2].countLabel).toBe("3");
     expect(categorized.groups[3]).toMatchObject({
@@ -132,7 +132,7 @@ describe("categorizeResults", () => {
 
 describe("getInitialLimits", () => {
   it("opens identical and very close fully, close with 3 rows, looser with 0", () => {
-    expect(getInitialLimits(makeResults([100, 95, 80, 60]))).toEqual({
+    expect(getInitialLimits(makeResults([100, 90, 60, 40]))).toEqual({
       identical: Infinity,
       veryClose: Infinity,
       close: 3,
@@ -143,7 +143,7 @@ describe("getInitialLimits", () => {
   });
 
   it("opens the first non-empty band with 6 rows when all results are looser", () => {
-    expect(getInitialLimits(makeResults([60, 50, 40, 35]))).toEqual({
+    expect(getInitialLimits(makeResults([40, 30, 20, 10]))).toEqual({
       identical: Infinity,
       veryClose: Infinity,
       close: 3,
@@ -153,7 +153,7 @@ describe("getInitialLimits", () => {
 
   it("handles empty results and cutoff-only visible results", () => {
     expect(getInitialLimits([])).toEqual(DEFAULT_LIMITS);
-    expect(getInitialLimits(makeResults([50, 50, 100]), 2)).toEqual({
+    expect(getInitialLimits(makeResults([40, 40, 100]), 2)).toEqual({
       identical: Infinity,
       veryClose: Infinity,
       close: 3,
@@ -164,7 +164,7 @@ describe("getInitialLimits", () => {
 
 describe("getVisibleGroups", () => {
   const categorized = categorizeResults(
-    makeResults([100, 95, 90, 80, 75, 60, 50, 40]),
+    makeResults([100, 90, 85, 60, 55, 40, 30, 20]),
   );
 
   it("slices each band by its limit and reports hidden rows", () => {

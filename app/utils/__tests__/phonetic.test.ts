@@ -2,6 +2,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 import {
+  calibrateScore,
   prepareDictionary,
   search,
   similarity,
@@ -131,6 +132,24 @@ describe("similarity", () => {
 });
 
 // ---------------------------------------------------------------------------
+// calibrateScore: chance-anchored display scale (unrelated words would
+// otherwise average ~40 raw, compressing useful matches into 84-100)
+
+describe("calibrateScore", () => {
+  it("anchors identical at 100 and chance-or-below at 0", () => {
+    expect(calibrateScore(100)).toBe(100);
+    expect(calibrateScore(40)).toBe(0); // chance level (measured, en_US)
+    expect(calibrateScore(30)).toBe(0); // below chance
+  });
+
+  it("spreads the band users actually see instead of stopping at ~84", () => {
+    expect(calibrateScore(93)).toBe(88); // one manner step off
+    expect(calibrateScore(84)).toBe(73); // ~250th result on full en_US
+    expect(calibrateScore(79)).toBe(65);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // search: issue #3 regression, discovery guardrail, ranking guardrails
 
 describe("search", () => {
@@ -142,7 +161,8 @@ describe("search", () => {
     expect(rank("onomatopeia")).toBeGreaterThan(-1);
     expect(rank("angotti")).toBeGreaterThan(-1);
     expect(rank("onomatopeia")).toBeLessThan(rank("angotti"));
-    expect(results[rank("onomatopeia")].score).toBeGreaterThan(70);
+    // Calibrated scale: well above chance (raw 78 -> 63%)
+    expect(results[rank("onomatopeia")].score).toBeGreaterThan(60);
   });
 
   it("keeps genuinely similar rare words visible (discovery guardrail)", () => {
@@ -157,6 +177,12 @@ describe("search", () => {
     const results = search(dict, ["/naɪt/"]);
     expect(results[0].word).toBe("knight");
     expect(results[0].score).toBe(100);
+  });
+
+  it("reports calibrated scores: identical 100, below-chance tail 0", () => {
+    const results = search(dict, ["/naɪt/"]);
+    expect(results[0].score).toBe(100);
+    expect(results[results.length - 1].score).toBe(0); // raw 31-40 -> 0
   });
 
   it("finds homophones and close neighbors for /naɪt/ with precision@10 >= 0.8", () => {
