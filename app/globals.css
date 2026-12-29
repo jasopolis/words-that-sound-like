@@ -33,6 +33,7 @@
 .hero-backdrop-field {
   position: absolute;
   inset: 0;
+  container-type: size;
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0%,
@@ -67,17 +68,16 @@
 .hero-glyph-grid {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(6, 1fr);
-  grid-template-rows: repeat(5, 1fr);
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 4), minmax(0, 1fr));
   place-items: center;
   width: 100vw;
   height: 100%;
   font-family:
     var(--font-didact-gothic), "Didact Gothic", "Trebuchet MS", system-ui,
     sans-serif;
-  font-size: clamp(84px, min(12vw, 18vh), 184px);
   line-height: 1;
-  color: rgb(255 255 255 / 0.047);
+  color: rgb(255 255 255 / 0.04);
   -webkit-mask-image: linear-gradient(
     to right,
     transparent 0%,
@@ -96,6 +96,14 @@
 
 .hero-glyph {
   display: inline-block;
+  font-size: min(
+    calc(100vw / var(--cols, 4) / var(--glyph-width, 0.68)),
+    calc(100dvh / var(--rows, 4) / var(--glyph-height, 1.05))
+  );
+  font-size: min(
+    calc(100cqw / var(--cols, 4) / var(--glyph-width, 0.68)),
+    calc(100cqh / var(--rows, 4) / var(--glyph-height, 1.05))
+  );
 }
 
 .hero-glyph::before {
