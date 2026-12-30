@@ -40,7 +40,7 @@ export function Hero({
   return (
     <section
       aria-label="Search"
-      className="pt-[34px] sm:pt-[clamp(48px,9.5vh,100px)]"
+      className="hero-copy pt-[34px] sm:pt-[clamp(48px,9.5vh,100px)]"
     >
       <p className="font-mono text-xs uppercase tracking-[0.18em] text-fg-3">
         A phonetic word finder

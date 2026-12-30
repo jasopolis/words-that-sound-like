@@ -370,7 +370,7 @@ function PhoneticWordFinderContent() {
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col">
+    <div className="relative flex min-h-dvh flex-col overflow-x-clip">
       {!showResults && <HeroBackground />}
       <a
         href="#main"
