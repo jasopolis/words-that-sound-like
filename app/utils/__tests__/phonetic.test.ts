@@ -132,20 +132,32 @@ describe("similarity", () => {
 });
 
 // ---------------------------------------------------------------------------
-// calibrateScore: chance-anchored display scale (unrelated words would
-// otherwise average ~40 raw, compressing useful matches into 84-100)
+// calibrateScore: empirical display scale from the first 1,000 results
 
 describe("calibrateScore", () => {
-  it("anchors identical at 100 and chance-or-below at 0", () => {
+  it("anchors identical at 100 and the below-first-1000 floor at 0", () => {
     expect(calibrateScore(100)).toBe(100);
-    expect(calibrateScore(40)).toBe(0); // chance level (measured, en_US)
-    expect(calibrateScore(30)).toBe(0); // below chance
+    expect(calibrateScore(57)).toBe(0); // below observed first-1000 range
+    expect(calibrateScore(40)).toBe(0);
+    expect(calibrateScore(30)).toBe(0);
   });
 
-  it("spreads the band users actually see instead of stopping at ~84", () => {
-    expect(calibrateScore(93)).toBe(88); // one manner step off
-    expect(calibrateScore(84)).toBe(73); // ~250th result on full en_US
-    expect(calibrateScore(79)).toBe(65);
+  it("follows the empirical first-1000 raw-score distribution", () => {
+    expect(calibrateScore(58)).toBe(1);
+    expect(calibrateScore(62)).toBe(5); // ~p1
+    expect(calibrateScore(66)).toBe(9); // ~p5
+    expect(calibrateScore(70)).toBe(15);
+    expect(calibrateScore(73)).toBe(29); // ~p25
+    expect(calibrateScore(78)).toBe(55); // ~p50
+    expect(calibrateScore(83)).toBe(78); // ~p75
+    expect(calibrateScore(89)).toBe(89); // ~p95
+    expect(calibrateScore(99)).toBe(99);
+  });
+
+  it("is strictly increasing above the floor so raw order stays visible", () => {
+    for (let raw = 58; raw < 100; raw++) {
+      expect(calibrateScore(raw + 1)).toBeGreaterThan(calibrateScore(raw));
+    }
   });
 });
 
@@ -161,8 +173,8 @@ describe("search", () => {
     expect(rank("onomatopeia")).toBeGreaterThan(-1);
     expect(rank("angotti")).toBeGreaterThan(-1);
     expect(rank("onomatopeia")).toBeLessThan(rank("angotti"));
-    // Calibrated scale: well above chance (raw 78 -> 63%)
-    expect(results[rank("onomatopeia")].score).toBeGreaterThan(60);
+    // Empirical scale: raw 78 is around the median first-1,000 result (55%)
+    expect(results[rank("onomatopeia")].score).toBeGreaterThan(50);
   });
 
   it("keeps genuinely similar rare words visible (discovery guardrail)", () => {
@@ -266,6 +278,52 @@ describe("search", () => {
     `);
   });
 
+  it("fast search matches similarity() across stress, tone, length and diacritics", () => {
+    const ipas = [
+      "/ˈhɛloʊ/",
+      "/hɛˈloʊ/",
+      "/pʰa/",
+      "/pa/",
+      "/aː/",
+      "/a/",
+      "/a˥/",
+      "/a˧/",
+      "/t͡ʃa/",
+      "/tʃa/",
+      "/c\u0327a/",
+      "/ç a/",
+      "/aʊ̯/",
+      "/aʊ/",
+      "/ȸȸa/",
+      "/a/",
+    ];
+    const sample = prepareDictionary(
+      ipas.map((ipa, index) => ({ word: `w${index}`, ipas: [ipa] })),
+    );
+    for (const query of ipas) {
+      const queryTokens = tokenize(query);
+      const expected = new Map(
+        sample.map((item) => {
+          let raw = -1;
+          let ipa = "";
+          for (let i = 0; i < item.tokens.length; i++) {
+            const s = similarity(queryTokens, item.tokens[i]);
+            if (s > raw) {
+              raw = s;
+              ipa = item.ipas[i];
+            }
+          }
+          return [item.word, { score: calibrateScore(raw), ipa }];
+        }),
+      );
+      const results = search(sample, [query], -1);
+      for (const result of results) {
+        expect(result).toMatchObject(expected.get(result.word)!);
+      }
+      expect(results).toHaveLength(sample.length);
+    }
+  });
+
   it("scores every pronunciation variant and shows the best one", () => {
     const results = search(dict, ["/ˌɛtəˈmɑɫədʒi/"]);
     const etymology = results.find((r) => r.word === "etymology");
@@ -282,5 +340,48 @@ describe("search", () => {
     const t0 = Date.now();
     for (const q of ["/ˈwɔtɝ/", "/naɪt/", "/ˈɑnoʊmɑdoʊpi/"]) search(big, [q]);
     expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
+  it("keeps exact scores for the first 1,000 and fuzzy scores past the cutoff", () => {
+    const query = "/naɪt/";
+    const entries = prepareDictionary([
+      ...Array.from({ length: 1050 }, (_, index) => ({
+        word: `near-${String(index).padStart(4, "0")}`,
+        ipas: ["/naɪt/"],
+      })),
+      ...Array.from({ length: 100 }, (_, index) => ({
+        word: `far-${String(index).padStart(4, "0")}`,
+        ipas: ["/ˈwɔtɝ/"],
+      })),
+    ]);
+    const queryTokens = tokenize(query);
+    const exhaustiveExact: { word: string; ipa: string; score: number }[] = [];
+    for (const item of entries) {
+      let raw = -1;
+      let ipa = "";
+      for (let i = 0; i < item.tokens.length; i++) {
+        const s = similarity(queryTokens, item.tokens[i]);
+        if (s > raw) {
+          raw = s;
+          ipa = item.ipas[i];
+        }
+      }
+      if (raw > 30) {
+        exhaustiveExact.push({ word: item.word, ipa, score: calibrateScore(raw) });
+      }
+    }
+    exhaustiveExact.sort(
+      (a, b) =>
+        b.score - a.score || (a.word < b.word ? -1 : a.word > b.word ? 1 : 0),
+    );
+
+    const results = search(entries, [query]);
+    expect(results.length).toBeGreaterThan(1000);
+    expect(results.slice(0, 1000)).toEqual(exhaustiveExact.slice(0, 1000));
+
+    const exactByWord = new Map(exhaustiveExact.map((r) => [r.word, r.score]));
+    const tail = results.slice(1000);
+    expect(tail.every((r) => r.score <= results[999].score)).toBe(true);
+    expect(tail.some((r) => exactByWord.get(r.word) !== r.score)).toBe(true);
   });
 });
