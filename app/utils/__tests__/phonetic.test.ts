@@ -42,6 +42,14 @@ describe("tokenize", () => {
     expect(sim("/aːb/", "/aːb/")).toBe(100);
   });
 
+  it("treats ASCII and curly apostrophes as primary stress", () => {
+    const ascii = tokenize("/'dʒeɪs/");
+    expect(ascii.map((p) => p.seg)).toEqual(["dʒ", "eɪ", "s"]);
+    expect(ascii[1].stress).toBe(1);
+    expect(tokenize("/’dʒeɪs/")).toEqual(ascii);
+    expect(sim("/'dʒeɪs/", "/dʒeɪs/")).toBe(100);
+  });
+
   it("reads ASCII ':' as length (Cantonese/Isan files)", () => {
     expect(sim("/a:b/", "/aːb/")).toBe(100);
     expect(sim("/a:b/", "/ab/")).toBe(95);

@@ -221,8 +221,12 @@ export function tokenize(ipa: string): Phone[] {
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i];
     if (SKIP.has(c)) continue;
-    if (c === "ˈ" || c === "ˌ") {
-      pendingStress = c === "ˈ" ? 1 : 2;
+    if (c === "ˈ" || c === "'" || c === "’") {
+      pendingStress = 1;
+      continue;
+    }
+    if (c === "ˌ") {
+      pendingStress = 2;
       continue;
     }
     if (c === "ː" || c === "ˑ" || c === ":") {
