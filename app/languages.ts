@@ -46,8 +46,8 @@ export type LanguageExample = readonly [query: string, ipa?: string];
 export const LANGUAGE_EXAMPLES: Record<string, readonly LanguageExample[]> = {
   ar: [["كتاب", "/kitaːb/"], ["ماء", "/maːʔ/"], ["شمس", "/ʃams/"]],
   de: [["Haus", "/haʊ̯s/"], ["Buch", "/buːx/"], ["Wasser", "/ˈvasɐ/"]],
-  en_UK: [["water", "/wˈɔːtɐ/"], ["/'dʒeɪs/", "IPA input"], ["bread", "/bɹˈɛd/"]],
-  en_US: [["water", "/ˈwɔtɝ/"], ["/'dʒeɪs/", "IPA input"], ["bread", "/ˈbɹɛd/"]],
+  en_UK: [["water", "/wˈɔːtɐ/"], ["/ˈdʒeɪs/", "IPA input"], ["bread", "/bɹˈɛd/"]],
+  en_US: [["water", "/ˈwɔtɝ/"], ["/ˈdʒeɪs/", "IPA input"], ["bread", "/ˈbɹɛd/"]],
   eo: [["domo", "/domo/"], ["libro", "/libro/"], ["akvo", "/akvo/"]],
   es_ES: [["casa", "/kasa/"], ["agua", "/aɣwa/"], ["libro", "/liβɾo/"]],
   es_MX: [["casa", "/kasa/"], ["agua", "/aɣwa/"], ["libro", "/liβɾo/"]],
