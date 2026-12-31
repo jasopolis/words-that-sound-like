@@ -27,6 +27,183 @@
   color-scheme: dark;
 }
 
+/* Soft, static scrim behind the hero copy: dims the glyph grid where the text
+   sits (a blur-like separation) without backdrop-filter or per-frame blur.
+   Anchored to the hero section, and sized against the centred content column
+   so it tracks the copy across viewport widths. */
+.hero-copy {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero-copy::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: -20px;
+  left: 50%;
+  width: min(100vw, 1600px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 64% 100% at 50% 50%,
+    rgb(57 66 78 / 0.7) 0%,
+    rgb(57 66 78 / 0.58) 42%,
+    rgb(57 66 78 / 0.24) 74%,
+    rgb(57 66 78 / 0) 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 10%,
+    #000 84%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 10%,
+    #000 84%,
+    transparent 100%
+  );
+}
+
+@media (min-width: 640px) {
+  .hero-copy::before {
+    background: radial-gradient(
+      ellipse 60% 100% at 42% 50%,
+      rgb(57 66 78 / 0.7) 0%,
+      rgb(57 66 78 / 0.58) 42%,
+      rgb(57 66 78 / 0.24) 74%,
+      rgb(57 66 78 / 0) 100%
+    );
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-copy::before {
+    background: radial-gradient(
+      ellipse 46% 100% at 36% 50%,
+      rgb(57 66 78 / 0.7) 0%,
+      rgb(57 66 78 / 0.58) 42%,
+      rgb(57 66 78 / 0.24) 74%,
+      rgb(57 66 78 / 0) 100%
+    );
+  }
+}
+
+/* Animated IPA glyph backdrop for the landing hero. It is decorative only:
+   hidden from assistive tech, inert to pointer input, and still under
+   reduced-motion preferences. */
+.hero-backdrop-field {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 7%,
+    #000 92%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 7%,
+    #000 92%,
+    transparent 100%
+  );
+}
+
+.hero-glyph-track {
+  display: flex;
+  width: max-content;
+  height: 100%;
+  --drift-duration: 96s;
+  animation: hero-glyph-drift var(--drift-duration) linear infinite;
+  will-change: transform;
+}
+
+@media (min-width: 640px) {
+  .hero-glyph-track {
+    --drift-duration: 150s;
+  }
+}
+
+.hero-glyph-grid {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 4), minmax(0, 1fr));
+  place-items: center;
+  width: 100vw;
+  height: 100%;
+  font-family:
+    var(--font-didact-gothic), "Didact Gothic", "Trebuchet MS", system-ui,
+    sans-serif;
+  line-height: 1;
+  color: rgb(255 255 255 / 0.04);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 8%,
+    #000 92%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 8%,
+    #000 92%,
+    transparent 100%
+  );
+}
+
+.hero-glyph {
+  display: inline-block;
+  font-size: min(
+    calc(100vw / var(--cols, 4) / var(--glyph-width, 0.68)),
+    calc(100dvh / var(--rows, 4) / var(--glyph-height, 1.05))
+  );
+  font-size: min(
+    calc(100cqw / var(--cols, 4) / var(--glyph-width, 0.68)),
+    calc(100cqh / var(--rows, 4) / var(--glyph-height, 1.05))
+  );
+}
+
+.hero-glyph::before {
+  content: attr(data-glyph);
+}
+
+.hero-glyph:nth-child(3n + 2) {
+  opacity: 0.72;
+}
+
+.hero-glyph:nth-child(4n + 3) {
+  opacity: 0.5;
+}
+
+.hero-glyph:nth-child(7n + 1) {
+  opacity: 0.82;
+}
+
+@keyframes hero-glyph-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-glyph-track {
+    animation: none;
+    will-change: auto;
+  }
+}
+
 /* Respect users who ask the OS to reduce motion. */
 @media (prefers-reduced-motion: reduce) {
   *,
