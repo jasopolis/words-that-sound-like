@@ -18,18 +18,132 @@ const MIME_CANDIDATES = [
   "audio/ogg;codecs=opus",
 ];
 
+function channelRms(x: Float32Array): number {
+  let s = 0;
+  for (let i = 0; i < x.length; i++) s += x[i] * x[i];
+  return Math.sqrt(s / Math.max(1, x.length));
+}
+
+// Best alignment of b relative to a: returns lag l (samples) so a[i] ~ b[i+l],
+// and the normalized correlation at that lag. Decimated for speed.
+function bestLag(
+  a: Float32Array,
+  b: Float32Array,
+  maxLag: number,
+): { lag: number; corr: number } {
+  const n = Math.min(a.length, b.length);
+  const dec = Math.max(1, Math.floor(n / 8000));
+  const m = Math.floor(n / dec);
+  if (m < 8) return { lag: 0, corr: 0 };
+  const aa = new Float32Array(m);
+  const bb = new Float32Array(m);
+  for (let i = 0; i < m; i++) {
+    aa[i] = a[i * dec];
+    bb[i] = b[i * dec];
+  }
+  const maxL = Math.max(1, Math.min(m - 2, Math.round(maxLag / dec)));
+  let best = { lag: 0, corr: -Infinity };
+  for (let l = -maxL; l <= maxL; l++) {
+    const start = Math.max(0, -l);
+    const end = Math.min(m, m - l);
+    let sab = 0;
+    let saa = 0;
+    let sbb = 0;
+    for (let i = start; i < end; i++) {
+      const x = aa[i];
+      const y = bb[i + l];
+      sab += x * y;
+      saa += x * x;
+      sbb += y * y;
+    }
+    const corr = sab / (Math.sqrt(saa * sbb) + 1e-12);
+    if (corr > best.corr) best = { lag: l * dec, corr };
+  }
+  return best;
+}
+
+// Multi-channel mic audio can be two mics with a small inter-channel delay
+// (e.g. 0.8 ms). Averaging them sample-by-sample combs/notches the spectrum,
+// so estimate the delay and average aligned (falling back to the louder
+// channel when the channels are unrelated).
+export function mixChannels(
+  channels: Float32Array[],
+  sampleRate: number,
+): Float32Array {
+  if (channels.length === 1) return channels[0].slice();
+  let mix = channels[0].slice();
+  for (let c = 1; c < channels.length; c++) {
+    const b = channels[c];
+    const len = Math.min(mix.length, b.length);
+    const maxLag = Math.min(Math.round(sampleRate * 0.004), Math.floor(len / 4));
+    const { lag, corr } = bestLag(mix, b, maxLag);
+    if (corr >= 0.3) {
+      const out = new Float32Array(len);
+      for (let i = 0; i < len; i++) {
+        const j = i + lag;
+        const bv = j >= 0 && j < len ? b[j] : mix[i];
+        out[i] = 0.5 * (mix[i] + bv);
+      }
+      mix = out;
+    } else if (channelRms(b) > channelRms(mix)) {
+      mix = b.slice(0, len);
+    }
+  }
+  return mix;
+}
+
+// Remove leading/trailing silence (energy-based); the model was trained on
+// tightly trimmed snippets and degrades sharply with a silent preamble
+// (0.7 s of silence: exact-output identity 100%->21%, PER 14.2->26.7).
+export function trimSilence(
+  audio: Float32Array,
+  sampleRate = 16000,
+  marginSeconds = 0.08,
+  thresholdRatio = 0.06,
+): Float32Array {
+  const frame = Math.max(1, Math.round(sampleRate * 0.02));
+  const n = audio.length;
+  if (n < frame * 2) return audio;
+  const nf = Math.floor(n / frame);
+  const energy = new Float32Array(nf);
+  let peak = 0;
+  for (let f = 0; f < nf; f++) {
+    let s = 0;
+    const base = f * frame;
+    for (let i = 0; i < frame; i++) s += audio[base + i] * audio[base + i];
+    const r = Math.sqrt(s / frame);
+    energy[f] = r;
+    if (r > peak) peak = r;
+  }
+  if (peak <= 1e-6) return audio;
+  const thr = peak * thresholdRatio;
+  let first = -1;
+  let last = -1;
+  for (let f = 0; f < nf; f++) {
+    if (energy[f] > thr) {
+      if (first < 0) first = f;
+      last = f;
+    }
+  }
+  if (first < 0) return audio;
+  const margin = Math.round(sampleRate * marginSeconds);
+  let start = Math.max(0, first * frame - margin);
+  let end = Math.min(n, (last + 1) * frame + margin);
+  const minLen = Math.round(sampleRate * 0.25);
+  if (end - start < minLen) {
+    start = Math.max(0, Math.min(start, n - minLen));
+    end = Math.min(n, start + minLen);
+  }
+  return audio.slice(start, end);
+}
+
 // Mic/CV audio at an arbitrary rate -> mono 16 kHz f32 (linear resample).
 export function toMono16k(
   channelData: Float32Array[],
   sampleRate: number,
 ): Float32Array {
-  const chs = channelData.length;
-  const n = channelData[0].length;
-  const mono = new Float32Array(n);
-  for (let c = 0; c < chs; c++) {
-    const d = channelData[c];
-    for (let i = 0; i < n; i++) mono[i] += d[i] / chs;
-  }
+  const mono = mixChannels(channelData, sampleRate);
+  const n = mono.length;
   if (sampleRate === 16000) return mono;
   const outLen = Math.max(1, Math.round((n * 16000) / sampleRate));
   const out = new Float32Array(outLen);
@@ -193,7 +307,8 @@ export function useSpeechToIpa(onResult: (ipa: string) => void) {
             { length: decoded.numberOfChannels },
             (_, i) => decoded.getChannelData(i),
           );
-          const ipa = await transcribe(toMono16k(channels, decoded.sampleRate));
+          const mono = toMono16k(channels, decoded.sampleRate);
+          const ipa = await transcribe(trimSilence(mono, 16000));
           onResultRef.current(ipa);
           setStatus("idle");
         } catch (err) {
@@ -228,8 +343,12 @@ export function useSpeechToIpa(onResult: (ipa: string) => void) {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
+          // Browser speech processing (echo cancellation / noise suppression /
+          // AGC) band-limits and compresses the signal; the CTC model was
+          // trained on raw-ish wideband audio and degrades on processed mic.
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
         },
       });
       // Capture from the moment the mic opens. Speech spoken while the

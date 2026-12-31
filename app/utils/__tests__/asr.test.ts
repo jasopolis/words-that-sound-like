@@ -1,5 +1,17 @@
 import { act, renderHook } from "@testing-library/react";
-import { describeAsrError, toMono16k, useSpeechToIpa } from "../asr";
+import {
+  describeAsrError,
+  toMono16k,
+  trimSilence,
+  useSpeechToIpa,
+} from "../asr";
+
+function sine(n: number, freq: number, sr = 16000, amp = 0.5): Float32Array {
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++)
+    x[i] = amp * Math.sin((2 * Math.PI * freq * i) / sr);
+  return x;
+}
 
 describe("toMono16k", () => {
   it("passes 16 kHz mono through unchanged", () => {
@@ -8,11 +20,25 @@ describe("toMono16k", () => {
     [0.1, -0.2, 0.3].forEach((v, i) => expect(out[i]).toBeCloseTo(v, 6));
   });
 
-  it("mixes channels down to mono", () => {
-    const left = new Float32Array([0.5, 0.5]);
-    const right = new Float32Array([-0.5, 0.25]);
+  it("delay-aligns and averages stereo channels instead of combing them", () => {
+    const n = 3200;
+    const left = sine(n, 300);
+    const delay = 13; // ~0.8 ms at 16 kHz
+    const right = new Float32Array(n);
+    for (let i = delay; i < n; i++) right[i] = left[i - delay] * 0.8;
     const out = toMono16k([left, right], 16000);
-    expect(Array.from(out)).toEqual([0, 0.375]);
+    expect(out.length).toBe(n);
+    for (let i = 100; i < n - 100; i++) {
+      expect(out[i]).toBeCloseTo(left[i] * 0.9, 1);
+    }
+  });
+
+  it("falls back to the louder channel when channels are unrelated", () => {
+    const n = 1024;
+    const quiet = sine(n, 300, 16000, 0.01);
+    const loud = sine(n, 1000, 16000, 0.5);
+    const out = toMono16k([quiet, loud], 16000);
+    for (let i = 0; i < n; i++) expect(out[i]).toBeCloseTo(loud[i], 4);
   });
 
   it("resamples to 16 kHz with the right length", () => {
@@ -22,6 +48,32 @@ describe("toMono16k", () => {
     expect(out.length).toBe(1600);
     // a constant signal stays constant under linear interpolation
     expect(out[800]).toBeCloseTo(0.25, 6);
+  });
+});
+
+describe("trimSilence", () => {
+  it("removes leading and trailing silence with a small margin", () => {
+    // 0.4 s silence, 0.2 s tone, 0.4 s silence at 16 kHz.
+    const n = 16000;
+    const x = new Float32Array(n);
+    const tone = sine(3200, 440);
+    x.set(tone, 6400);
+    const out = trimSilence(x, 16000);
+    // 0.2 s tone + 2 * 0.08 s margin = ~0.36 s (plus frame granularity)
+    expect(out.length).toBeGreaterThan(4000);
+    expect(out.length).toBeLessThan(7000);
+    expect(Math.max(...Array.from(out).map(Math.abs))).toBeGreaterThan(0.3);
+  });
+
+  it("returns all-silent audio unchanged", () => {
+    const x = new Float32Array(3200);
+    const out = trimSilence(x, 16000);
+    expect(out.length).toBe(3200);
+  });
+
+  it("leaves very short clips untouched", () => {
+    const x = new Float32Array([0, 0.2, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(trimSilence(x, 16000)).toBe(x);
   });
 });
 
@@ -165,6 +217,24 @@ describe("useSpeechToIpa recording flow", () => {
     expect(FakeMediaRecorder.instances).toHaveLength(1);
     expect(FakeMediaRecorder.instances[0].start).toHaveBeenCalled();
     expect(result.current.recording).toBe(true);
+  });
+
+  it("requests raw mono mic audio without browser speech processing", async () => {
+    const onResult = jest.fn();
+    const { result } = renderHook(() => useSpeechToIpa(onResult));
+    await act(async () => {
+      await result.current.start();
+    });
+    const gum = navigator.mediaDevices
+      .getUserMedia as unknown as jest.Mock;
+    expect(gum).toHaveBeenCalledWith({
+      audio: expect.objectContaining({
+        channelCount: 1,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      }),
+    });
   });
 
   it("transcribes a recording made while the model was still loading", async () => {
