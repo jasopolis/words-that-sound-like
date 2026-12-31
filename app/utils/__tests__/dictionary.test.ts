@@ -16,6 +16,11 @@ describe("splitIpaVariants", () => {
     ]);
   });
 
+  it("keeps commas inside delimited IPA (ASCII secondary stress)", () => {
+    expect(splitIpaVariants("/æn,əˈmæɫ/")).toEqual(["/æn,əˈmæɫ/"]);
+    expect(splitIpaVariants("/a,b/, /c,d/")).toEqual(["/a,b/", "/c,d/"]);
+  });
+
   it("drops empty segments", () => {
     expect(splitIpaVariants("/a/, , /b/")).toEqual(["/a/", "/b/"]);
   });

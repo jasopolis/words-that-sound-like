@@ -32,7 +32,10 @@ The tokenizer handles IPA as found in
 [ipa-dict](https://github.com/open-dict-data/ipa-dict) across languages:
 stress and tone marks, contrastive length (including the ASCII `:` used for
 it in the Cantonese and Isan files), tie bars, combining diacritics, and
-affricate/diphthong digraphs.
+affricate/diphthong digraphs. Common input variants are also normalized:
+ASCII/curly stress and length marks, IPA lookalikes and affricate ligatures,
+superscript nasals, rhotic hooks, bracket/quote delimiters, and invisible or
+Unicode whitespace.
 
 *Developer note: I'm primarily coming at this from a CS and NLP background and don't have any formal training in linguistics; I've tried my hand here at implementing my own similarity metric based on the dataset and use case, but any errors are my own and feedback is always welcome at `wtsl-feedback [@] jsliu.dev`. :)*
 

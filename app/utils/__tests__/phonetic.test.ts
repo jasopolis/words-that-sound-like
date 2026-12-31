@@ -50,6 +50,75 @@ describe("tokenize", () => {
     expect(sim("/'dʒeɪs/", "/dʒeɪs/")).toBe(100);
   });
 
+  it("folds confusable and legacy IPA/ASCII characters", () => {
+    expect(sim("/ǝ/", "/ə/")).toBe(100);
+    expect(sim("/αεγφ/", "/ɑɛɣɸ/")).toBe(100);
+    expect(sim("/ɩɷ/", "/ɪʊ/")).toBe(100);
+    expect(sim("/?a/", "/ʔa/")).toBe(100);
+  });
+
+  it("expands affricate ligatures to digraphs", () => {
+    for (const [ligature, digraph] of [
+      ["ʦ", "ts"], ["ʣ", "dz"], ["ʧ", "tʃ"],
+      ["ʤ", "dʒ"], ["ʨ", "tɕ"], ["ʥ", "dʑ"],
+    ]) {
+      expect(segs(`/${ligature}a/`)).toEqual([digraph, "a"]);
+      expect(sim(`/${ligature}a/`, `/${digraph}a/`)).toBe(100);
+    }
+  });
+
+  it("accepts lookalike stress, length, and nasal marks", () => {
+    for (const mark of ["ˈ", "'", "’", "‘", "´", "′", "ʹ", "＇"]) {
+      expect(tokenize(`/${mark}dʒeɪs/`)[1].stress).toBe(1);
+    }
+    expect(sim("/a꞉b/", "/aːb/")).toBe(100);
+    expect(sim("/a：b/", "/aːb/")).toBe(100);
+    expect(sim("/a∶b/", "/aːb/")).toBe(100);
+    expect(sim("/a˸b/", "/aːb/")).toBe(100);
+    expect(sim("/pa~/", "/pã/")).toBe(100);
+    expect(sim("/pa~/", "/pa/")).toBe(95);
+  });
+
+  it("treats commas as secondary stress inside delimited IPA", () => {
+    expect(tokenize("/,dʒeɪs/")[1].stress).toBe(2);
+    expect(sim("/æn,əˈmæɫ/", "/ænəˈmæɫ/")).toBeLessThan(100); // stress still matters
+    expect(sim("/æn,əˈmæɫ/", "/ænˌəˈmæɫ/")).toBe(100);
+  });
+
+  it("handles rhotic hooks like the ɚ/ɝ vowel symbols", () => {
+    expect(sim("/ə˞/", "/ɚ/")).toBe(100);
+    expect(sim("/ɜ˞/", "/ɝ/")).toBe(100);
+    expect(sim("/ɜʳ/", "/ɝ/")).toBe(100);
+    expect(sim("/a˞/", "/a/")).toBeLessThan(100);
+  });
+
+  it("knows implosives, lateral flap, and voiceless labial-velar", () => {
+    expect(sim("/ɗa/", "/da/")).toBe(100);
+    expect(sim("/ʄa/", "/ɟa/")).toBe(100);
+    expect(sim("/ɠa/", "/ɡa/")).toBe(100);
+    expect(sim("/ʛa/", "/ɢa/")).toBe(100);
+    expect(sim("/ɺa/", "/la/")).toBeGreaterThan(90);
+    expect(sim("/ʍa/", "/wa/")).toBeGreaterThan(90);
+  });
+
+  it("expands superscript nasals and schwa", () => {
+    expect(segs("/ɲuᵐɓa/")).toEqual(["ɲ", "u", "m", "ɓ", "a"]);
+    expect(sim("/ɲuᵐɓa/", "/ɲumɓa/")).toBe(100);
+    expect(segs("/aⁿta/")).toEqual(["a", "n", "t", "a"]);
+    expect(sim("/ᵊ/", "/ə/")).toBe(100);
+  });
+
+  it("skips invisible spaces, brackets, quotes, and dash variants", () => {
+    const clean = tokenize("/dʒeɪs/");
+    for (const wrapped of [
+      "⟨/dʒeɪs/⟩", "(/dʒeɪs/)", "{/dʒeɪs/}", '"dʒeɪs"', "“dʒeɪs”",
+      "／dʒeɪs／", "/dʒeɪs\u00A0/", "/dʒeɪs\u200B/", "/dʒeɪs\uFEFF/",
+      "/dʒeɪs—/", "/dʒeɪs–/",
+    ]) {
+      expect(tokenize(wrapped)).toEqual(clean);
+    }
+  });
+
   it("reads ASCII ':' as length (Cantonese/Isan files)", () => {
     expect(sim("/a:b/", "/aːb/")).toBe(100);
     expect(sim("/a:b/", "/ab/")).toBe(95);
