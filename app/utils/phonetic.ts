@@ -64,10 +64,11 @@ const VOWELS: Record<string, number[]> = {
 // manner: stop 1, affricate .9, fricative .85, trill .7, tap .65, approximant .6
 const CONSONANTS: Record<string, number[]> = {
   p: [1, 1, 0], b: [1, 1, 1], ɓ: [1, 1, 1],
-  t: [0.85, 1, 0], d: [0.85, 1, 1], ʈ: [0.8, 1, 0], ɖ: [0.8, 1, 1],
-  k: [0.6, 1, 0], ɡ: [0.6, 1, 1], g: [0.6, 1, 1],
-  q: [0.5, 1, 0], ɢ: [0.5, 1, 1], ʔ: [0.1, 1, 0],
-  c: [0.7, 1, 0], ɟ: [0.7, 1, 1],
+  t: [0.85, 1, 0], d: [0.85, 1, 1], ɗ: [0.85, 1, 1],
+  ʈ: [0.8, 1, 0], ɖ: [0.8, 1, 1],
+  k: [0.6, 1, 0], ɡ: [0.6, 1, 1], g: [0.6, 1, 1], ɠ: [0.6, 1, 1],
+  q: [0.5, 1, 0], ɢ: [0.5, 1, 1], ʛ: [0.5, 1, 1], ʔ: [0.1, 1, 0],
+  c: [0.7, 1, 0], ɟ: [0.7, 1, 1], ʄ: [0.7, 1, 1],
   f: [0.95, 0.85, 0], v: [0.95, 0.85, 1], ɸ: [1, 0.85, 0], β: [1, 0.85, 1],
   θ: [0.9, 0.85, 0], ð: [0.9, 0.85, 1],
   s: [0.85, 0.85, 0], z: [0.85, 0.85, 1],
@@ -84,9 +85,11 @@ const CONSONANTS: Record<string, number[]> = {
   l: [0.85, 0.6, 1, 0, 1], ɫ: [0.85, 0.6, 1, 0, 1], ɭ: [0.8, 0.6, 1, 0, 1],
   ʎ: [0.7, 0.6, 1, 0, 1],
   ɹ: [0.85, 0.6, 1], ɻ: [0.8, 0.6, 1],
-  ɾ: [0.85, 0.65, 1], ɽ: [0.8, 0.65, 1], r: [0.85, 0.7, 1], ʀ: [0.5, 0.7, 1],
+  ɾ: [0.85, 0.65, 1], ɺ: [0.85, 0.65, 1, 0, 1],
+  ɽ: [0.8, 0.65, 1], r: [0.85, 0.7, 1], ʀ: [0.5, 0.7, 1],
   ʙ: [1, 0.7, 1], ʋ: [0.95, 0.6, 1],
-  w: [1, 0.6, 1], ɥ: [1, 0.6, 1], j: [0.7, 0.6, 1], ɰ: [0.6, 0.6, 1],
+  w: [1, 0.6, 1], ʍ: [1, 0.6, 0], ɥ: [1, 0.6, 1],
+  j: [0.7, 0.6, 1], ɰ: [0.6, 0.6, 1],
   tʃ: [0.75, 0.9, 0], dʒ: [0.75, 0.9, 1],
   ts: [0.85, 0.9, 0], dz: [0.85, 0.9, 1],
   tɕ: [0.75, 0.9, 0], dʑ: [0.75, 0.9, 1],
@@ -153,7 +156,30 @@ const DIGRAPHS = new Set([
 const SKIP = new Set([
   "/", "[", "]", ".", " ", "\t", "-", "|", "‖", "‿", "⁀",
   "↗", "↘", "¹", "²", "ǀ",
+  "(", ")", "{", "}", "⟨", "⟩",
+  '"', "“", "”", "„",
+  "‐", "‑", "‒", "–", "—", "―", "−",
+  "／", "［", "］", "（", "）",
+  "\u00AD", "\u200B", "\u200C", "\u200D", "\u2060", "\uFEFF",
 ]);
+
+const PRIMARY_STRESS = new Set(["ˈ", "'", "’", "‘", "´", "′", "ʹ", "＇"]);
+
+// Common lookalikes, legacy IPA letters, affricate ligatures, and ASCII
+// fallbacks users paste in place of the canonical ipa-dict spellings.
+const CHAR_ALIASES: Record<string, string> = {
+  "ǝ": "ə",
+  "α": "ɑ", "ε": "ɛ", "ϵ": "ɛ", "γ": "ɣ", "φ": "ɸ", "ϕ": "ɸ",
+  "ɩ": "ɪ", "ɷ": "ʊ",
+  "ʦ": "ts", "ʣ": "dz", "ʧ": "tʃ", "ʤ": "dʒ", "ʨ": "tɕ", "ʥ": "dʑ",
+  "ᵐ": "m", "ⁿ": "n", "ᵑ": "ŋ", "ᵊ": "ə",
+  "꞉": "ː", "∶": "ː", "：": "ː", "˸": "ː",
+  "?": "ʔ",
+};
+const CHAR_ALIAS_PATTERN = new RegExp(
+  `[${Object.keys(CHAR_ALIASES).join("")}]`,
+  "g",
+);
 
 // Secondary (diacritic) features, as bits on a phone.
 const SEC = {
@@ -177,6 +203,7 @@ const SEC = {
   short: 1 << 17,
   dental: 1 << 18,
   apical: 1 << 19,
+  rhotic: 1 << 20,
 } as const;
 
 // Modifier letters and combining marks attach to the preceding phone
@@ -191,6 +218,7 @@ const DIACRITICS: Record<string, number> = {
   "̈": SEC.centralized, "̥": SEC.voiceless, "̊": SEC.voiceless,
   "̬": SEC.voiced, "̆": SEC.short, "̧": SEC.palatalized,
   "̪": SEC.dental, "̺": SEC.apical, "̹": SEC.labialized,
+  "˞": SEC.rhotic, "ʳ": SEC.rhotic,
 };
 
 // Tone letters and tone diacritics collect into the preceding phone's tone.
@@ -214,18 +242,22 @@ export function tokenize(ipa: string): Phone[] {
   // two base characters into one segment; dropping them lets the digraph
   // munch below see "tʃ" directly.
   const chars = [
-    ...ipa.normalize("NFD").toLowerCase().replaceAll("c\u0327", "ç"),
+    ...ipa
+      .normalize("NFD")
+      .toLowerCase()
+      .replaceAll("c\u0327", "ç")
+      .replace(CHAR_ALIAS_PATTERN, (c) => CHAR_ALIASES[c]),
   ].filter((c) => c !== "͡" && c !== "͜");
   const last = () => phones[phones.length - 1];
 
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i];
-    if (SKIP.has(c)) continue;
-    if (c === "ˈ" || c === "'" || c === "’") {
+    if (SKIP.has(c) || /\s/.test(c)) continue;
+    if (PRIMARY_STRESS.has(c)) {
       pendingStress = 1;
       continue;
     }
-    if (c === "ˌ") {
+    if (c === "ˌ" || c === ",") {
       pendingStress = 2;
       continue;
     }
@@ -233,15 +265,24 @@ export function tokenize(ipa: string): Phone[] {
       if (last()) last().long = true; // ":" is Cantonese/Isan for ː
       continue;
     }
+    if (c === "~" || c === "˜" || c === "～") {
+      if (last()) last().sec |= SEC.nasalized;
+      continue;
+    }
     if (TONE_MARKS[c]) {
       if (last()) last().tone += TONE_MARKS[c];
       continue;
     }
     if (DIACRITICS[c]) {
-      if (last()) last().sec |= DIACRITICS[c];
+      const p = last();
+      if (p) {
+        if (DIACRITICS[c] === SEC.rhotic && p.seg === "ə") p.seg = "ɚ";
+        else if (DIACRITICS[c] === SEC.rhotic && p.seg === "ɜ") p.seg = "ɝ";
+        else p.sec |= DIACRITICS[c];
+      }
       continue;
     }
-    if (/[\u0300-\u036F\u02B0-\u02FF]/.test(c)) continue; // stray diacritic
+    if (/[\p{M}\u02B0-\u02FF]/u.test(c)) continue; // stray diacritic
 
     let seg = c;
     if (chars[i + 1] && DIGRAPHS.has(c + chars[i + 1])) {
@@ -395,7 +436,7 @@ function getToneId(tone: string): number {
   return id;
 }
 
-// sec uses bits 0-19, so split the popcount into two 16-bit table lookups.
+// sec uses bits 0-20, so split the popcount into two 16-bit table lookups.
 const POPCOUNT = new Uint8Array(1 << 16);
 for (let i = 1; i < POPCOUNT.length; i++) {
   POPCOUNT[i] = POPCOUNT[i >> 1] + (i & 1);

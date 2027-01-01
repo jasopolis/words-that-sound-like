@@ -6,12 +6,23 @@ export type DictionaryEntry = {
 export function splitIpaVariants(ipaField: string): string[] {
   // Raw data can contain multiple pronunciations like:
   //   /tɝˈeɪsə/, /tɝˈisə/
-  // We keep each variant as its own IPA string so the phonetic
-  // matcher doesn't treat commas/spaces as phonemes.
-  return ipaField
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  // Commas only separate variants outside /.../ or [...]; inside a
+  // transcription a comma is an ASCII secondary-stress mark.
+  const variants: string[] = [];
+  let inside = false;
+  let start = 0;
+  for (let i = 0; i < ipaField.length; i++) {
+    const c = ipaField[i];
+    if (c === "/") inside = !inside;
+    else if (c === "[") inside = true;
+    else if (c === "]") inside = false;
+    else if (c === "," && !inside) {
+      variants.push(ipaField.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  variants.push(ipaField.slice(start).trim());
+  return variants.filter(Boolean);
 }
 
 export function parseDictionaryLine(line: string): DictionaryEntry | null {

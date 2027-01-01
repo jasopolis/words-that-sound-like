@@ -113,5 +113,9 @@ export function getLanguageName(language: string): string {
 }
 
 export function isIpaQuery(query: string): boolean {
-  return /^[\/\[]/.test(query) || /[ɑæɔəɛɪʊʌɜθðʃʒŋɹː˥˦˧˨˩]/.test(query);
+  return (
+    /^[\/[⟨／［（]/.test(query) ||
+    /[\u0250-\u02AF\u02B0-\u02FF\u1D00-\u1DBF\u0300-\u036F]/.test(query) ||
+    /[æðħŋβθχ]/.test(query)
+  );
 }

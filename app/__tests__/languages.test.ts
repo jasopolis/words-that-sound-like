@@ -34,6 +34,11 @@ describe("language metadata", () => {
     expect(isIpaQuery("/ˈwɔtɝ/")).toBe(true);
     expect(isIpaQuery("[wɔtɝ]")).toBe(true);
     expect(isIpaQuery("ˈwɔtɝ")).toBe(true);
+    expect(isIpaQuery("⟨ka⟩")).toBe(true);
+    expect(isIpaQuery("／ka／")).toBe(true);
+    expect(isIpaQuery("ɲuᵐɓa")).toBe(true);
+    expect(isIpaQuery("ɗa")).toBe(true);
     expect(isIpaQuery("water")).toBe(false);
+    expect(isIpaQuery("café")).toBe(false);
   });
 });
