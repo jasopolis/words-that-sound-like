@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Didact_Gothic, Source_Code_Pro } from "next/font/google";
+import { Didact_Gothic } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
 const didactGothic = Didact_Gothic({
@@ -8,10 +9,11 @@ const didactGothic = Didact_Gothic({
   variable: "--font-didact-gothic",
 });
 
-const sourceCodePro = Source_Code_Pro({
+const liberationMono = localFont({
+  src: "./fonts/LiberationMono-Regular.woff2",
   weight: "400",
-  subsets: ["latin"],
-  variable: "--font-source-code-pro",
+  style: "normal",
+  variable: "--font-liberation-mono",
 });
 
 export const metadata: Metadata = {
@@ -33,7 +35,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${didactGothic.variable} ${sourceCodePro.variable} bg-primary font-sans text-white antialiased selection:bg-white/90 selection:text-ink`}
+        className={`${didactGothic.variable} ${liberationMono.variable} bg-primary font-sans text-white antialiased selection:bg-white/90 selection:text-ink`}
       >
         {children}
       </body>
