@@ -72,7 +72,7 @@ export function ResultsRail({
         <strong className="inline font-normal text-base text-white rail:block">
           <span role="status">{matches}</span>
         </strong>{" "}
-        <span>ranked by sound, not spelling</span>
+        <span>ranked by sound</span>
       </p>
 
       <div
